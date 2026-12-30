@@ -199,7 +199,7 @@ window.QUESTIONS = [
 {t:'mus', q:'Qui a chanté « Mistral gagnant » ?', o:['Renaud','Goldman','Balavoine','Sardou'], a:0, f:'Un tube de 1985.'},
 {t:'mus', q:'Quelle chanteuse a gagné l’Eurovision 1965 avec « Poupée de cire, poupée de son » ?', o:['France Gall','Séverine','Dalida','Sheila'], a:0, f:'Une chanson écrite par Serge Gainsbourg.'},
 {t:'mus', q:'Qui a chanté « Je te promets » ?', o:['Johnny Hallyday','Michel Sardou','Joe Dassin','Claude François'], a:0, f:'Un tube de Johnny.'},
-{t:'perso', q:'Quelle BD Patoche, le grand-père de Johan, a-t-il reçue à Noël ?', o:['Lucky Luke','Astérix','Tintin','Blake et Mortimer'], a:0, f:'Le cow-boy qui tire plus vite que son ombre.'},
+{t:'perso', q:'Quelle BD Patoche a-t-il reçue à Noël ?', o:['Lucky Luke','Astérix','Tintin','Blake et Mortimer'], a:0, f:'Le cow-boy qui tire plus vite que son ombre.'},
 {t:'perso', q:'Qui a vomi dans la maison comme un geyser la semaine dernière ?', o:['Puppy','Poupette','Johan','Julien'], a:1, f:'Un geyser, rien que ça.'},
 {t:'perso', q:'Dans quelle gare va-t-on chercher Johan quand il revient de Marseille ?', o:['Marne-la-Vallée','Gare de Lyon','Montparnasse','Gare du Nord'], a:0, f:'Le TGV Marseille arrive à Marne-la-Vallée – Chessy, à côté de Disneyland.'},
 {t:'perso', q:'Sur la grande roue, qu’a découvert Johan d’intéressant ?', o:['Un des bâtiments n’a pas de toit','La roue avance grâce à des hamsters','Les toits de la ville sont violets','Un bâtiment est en pain d’épice'], a:0, f:'Johan a bien observé. Les autres détails sont des blagues.'},
