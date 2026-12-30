@@ -180,7 +180,7 @@ function renderLanding(){
 
 /* ===== ÉCRAN (hôte) ===== */
 const H = { code: '', peer: null, phase: 'lobby', players: new Map(), qs: [], qi: -1, ans: new Map(), jok: new Map(), jokerUsed: new Set(), start: 0, timer: null, gages: shuffle(GAGES), gi: 0, note: '' };
-function curQ(){ return POOL()[H.qs[H.qi]]; }
+function curQ(){ return H.built ? H.built[H.qi] : POOL()[H.qs[H.qi]]; }
 function send(c, m){ if (c && c.open) c.send(m); }
 function bcast(m){ H.players.forEach(p => send(p.conn, m)); }
 
@@ -434,7 +434,7 @@ function pickQuestions(){
 }
 function startGame(){
   if (alive() < 1) { H.note = 'Il faut au moins un joueur connecté.'; renderHost(); return; }
-  H.qs = pickQuestions(); H.qBuzz = H.qs.map((_, i) => i % 2 === 1);
+  H.qs = pickQuestions(); H.built = H.qs.map(i => { const q = POOL()[i], perm = shuffle([0, 1, 2, 3]); return Object.assign({}, q, { o: perm.map(k => q.o[k]), a: perm.indexOf(q.a) }); }); H.qBuzz = H.qs.map((_, i) => i % 2 === 1);
   H.qi = -1; H.jokerUsed = new Set(); H.note = '';
   H.players.forEach(p => { p.score = 0; p.last = 0; });
   nextQ();
