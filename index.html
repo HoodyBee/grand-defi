@@ -100,7 +100,7 @@ p{color:var(--mute);line-height:1.5}
 /* ===== utilitaires ===== */
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const BZ_OK = 500, BZ_KO = 250, BUZZ_SECS = 4; // buzzer : bonus / malus, temps pour répondre après le buzz
+const BZ_OK = 20, BZ_KO = 15, BUZZ_SECS = 4; // buzzer : bonus / malus, temps pour répondre après le buzz
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let N_Q = 10, QTIME = 20;
 const ACCENTS = { or: "#e8c46a", rose: "#f0a3b8", menthe: "#7fe0b4", bleu: "#8ab4ff" };
@@ -492,7 +492,7 @@ function reveal(){
     const ok = !!a && a.k === Q.a;
     let pts = 0;
     if (ok) {
-      pts = Math.round(500 + 500 * Math.max(0, 1 - a.ms / (QTIME * 1000)));
+      pts = Math.max(10, Math.round(QTIME - a.ms / 1000)); // points = secondes restantes, minimum 10
       if (H.jok.has(p.id)) pts = Math.round(pts / 2);
     }
     p.last = pts; p.score += pts;
