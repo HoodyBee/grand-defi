@@ -590,7 +590,13 @@ function ensureQR(){
   box.innerHTML = '<div id="qrfixImg"></div><div style="margin-top:4px">Code ' + H.code + '</div><div style="font-weight:400;font-size:11px">pour revenir sur la partie</div>';
   new QRCode($('#qrfixImg'), { text: location.href.split('#')[0] + '#join=' + H.code, width: 120, height: 120 });
 }
-function renderHost(){ renderHostInner(); ensureQR(); }
+const APP_VERSION = 'v19';
+function renderHost(){
+  renderHostInner(); ensureQR();
+  let v = $('#verlabel');
+  if (!v) { v = document.createElement('div'); v.id = 'verlabel'; v.style.cssText = 'position:fixed;left:8px;bottom:6px;font:12px system-ui;color:#888;z-index:5'; document.body.appendChild(v); }
+  v.textContent = 'version ' + APP_VERSION;
+}
 function renderHostInner(){
   if (!location.hash.startsWith('#host')) return;
   const app = $('#app');
