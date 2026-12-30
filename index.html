@@ -101,7 +101,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let N_Q = 10, QTIME = 20;
 const ACCENTS = { or: "#e8c46a", rose: "#f0a3b8", menthe: "#7fe0b4", bleu: "#8ab4ff" };
-let SET = Object.assign({ title: "Le Grand Défi", nq: 10, qtime: 20, accent: "or", mode: "all" }, (() => { try { return JSON.parse(localStorage.getItem("rdr-settings") || "{}"); } catch (e) { return {}; } })());
+let SET = Object.assign({ title: "Le Grand Défi", nq: 10, qtime: 20, accent: "or", mode: "all", nous: 50 }, (() => { try { return JSON.parse(localStorage.getItem("rdr-settings") || "{}"); } catch (e) { return {}; } })());
 function saveSet(){ try { localStorage.setItem("rdr-settings", JSON.stringify(SET)); } catch (e) {} applySet(); }
 function applySet(){ N_Q = +SET.nq || 10; QTIME = +SET.qtime || 20; document.documentElement.style.setProperty("--gold", ACCENTS[SET.accent] || ACCENTS.or); document.title = SET.title + " — Quiz en direct"; }
 function customQ(){ try { return JSON.parse(localStorage.getItem("rdr-custom") || "[]"); } catch (e) { return []; } }
@@ -111,6 +111,18 @@ const COLORS = ['#e5484d', '#3b82f6', '#d89b00', '#16a34a'];
 const SHAPES = ['▲', '◆', '●', '■'];
 const LET = ['A', 'B', 'C', 'D'];
 const PEN_COL = ['#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899'];
+const THEMES = {
+  sport: { label: 'Sport', c: '#22c55e' },
+  cine: { label: 'Cinéma & Manga', c: '#ef4444' },
+  mus: { label: 'Musique', c: '#a855f7' },
+  gen: { label: 'Culture générale', c: '#f59e0b' },
+  math: { label: 'Calculs', c: '#06b6d4' },
+  voy: { label: 'Voyages', c: '#3b82f6' },
+  nous: { label: 'Nous', c: '#ec4899' }
+};
+const TAG_THEME = { foot: 'sport', tennis: 'sport', cine: 'cine', mus: 'mus', gen: 'gen', champ: 'gen', math: 'math', voy: 'voy', perso: 'nous' };
+const themeOf = t => TAG_THEME[t] || (THEMES[t] ? t : 'gen');
+const TH = k => THEMES[k] || { label: '', c: '#e8c46a' };
 const GAGES = [
   'Parle avec un accent italien pendant les deux prochains tours de table.',
   'Fais un compliment sincère à chacun des autres joueurs.',
@@ -205,7 +217,7 @@ function hostMsg(c, m){
     if (H.phase !== 'mini' || !H.mini || !H.players.has(c.peer) || H.mini.res.has(c.peer)) return;
     if (m.t === 'bouRes' && H.mini.kind !== 'bouchon') return;
     if (m.t === 'raceRes' && H.mini.kind !== 'race') return;
-    const v = m.t === 'bouRes' ? Math.max(0, Math.min(100, Number(m.s) || 0)) : Math.max(0, Math.min(999, Math.floor(Number(m.n) || 0)));
+    const v = m.t === 'bouRes' ? Math.max(0, Math.min(10, Number(m.s) || 0)) : Math.max(0, Math.min(999, Math.floor(Number(m.n) || 0)));
     H.mini.res.set(c.peer, v);
     renderHost();
     if (H.mini.res.size >= H.players.size) miniEnd();
@@ -265,7 +277,7 @@ function miniEnd(){
   rows.sort((a, b) => (b.val === null ? -1 : b.val) - (a.val === null ? -1 : a.val));
   rows.forEach((r, i) => {
     if (r.val === null) r.pts = 0;
-    else if (kind === 'bouchon') r.pts = Math.round(r.val / 10);
+    else if (kind === 'bouchon') r.pts = r.val;
     else r.pts = [10, 6, 3][i] || 1;
     H.players.get(r.id).score += r.pts;
   });
@@ -278,7 +290,7 @@ function renderMini(app){
   const M = H.mini, title = M.kind === 'bouchon' ? '🍾 Le Bouchon' : '🫧 Course à la mousse';
   if (H.phase === 'mini') {
     app.innerHTML = `<div class="card" style="max-width:800px;margin:0 auto;text-align:center"><div class="kicker">${title}</div>
-      <h2>${M.kind === 'bouchon' ? 'Arrête le bouchon pile dans la zone verte !' : 'Tapez le plus vite possible pendant 10 secondes !'}</h2>
+      <h2>${M.kind === 'bouchon' ? 'Arrête le curseur dans la zone verte : plus tu es au centre, plus tu gagnes (jusqu’à 10 points).' : 'Tapez le plus vite possible pendant 10 secondes !'}</h2>
       <p class="fact">${M.res.size} / ${H.players.size} ont joué…</p>
       <div class="ctrl row" style="justify-content:center"><button class="big" data-act="miniEnd">Voir les résultats</button><button class="chip ghost" data-act="stop">Arrêter</button></div>
       <div class="note">${esc(H.note)}</div></div>`;
@@ -286,7 +298,7 @@ function renderMini(app){
   }
   app.innerHTML = `<div class="card" style="max-width:800px;margin:0 auto">
     <div class="kicker">${title} · résultats</div>
-    <ol style="list-style:none;padding:0">${M.rows.map((r, i) => `<li style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:22px"><span>${i + 1}. ${esc(r.name)}</span><b>${r.val === null ? 'pas joué' : (M.kind === 'bouchon' ? r.val + ' / 100' : r.val + ' taps')} · <span style="color:var(--gold)">+${r.pts}</span></b></li>`).join('')}</ol>
+    <ol style="list-style:none;padding:0">${M.rows.map((r, i) => `<li style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:22px"><span>${i + 1}. ${esc(r.name)}</span><b>${r.val === null ? 'pas joué' : (M.kind === 'bouchon' ? r.val + ' pt(s)' : r.val + ' taps')} · <span style="color:var(--gold)">+${r.pts}</span></b></li>`).join('')}</ol>
     <div class="ctrl row" style="justify-content:center;margin-top:18px"><button class="big" data-act="${M.kind === 'bouchon' ? 'startBou' : 'startRace'}">Rejouer</button><button class="chip ghost" data-act="stop">← Retour au salon</button></div></div>`;
 }
 function startPen(){
@@ -368,9 +380,17 @@ function startTimer(){
     if (left <= 0 && H.phase === 'q') reveal();
   }, 100);
 }
+function pickQuestions(){
+  const pool = POOL().map((q, i) => ({ q, i }));
+  const nous = shuffle(pool.filter(x => themeOf(x.q.t) === 'nous'));
+  const rest = shuffle(pool.filter(x => themeOf(x.q.t) !== 'nous'));
+  const nN = Math.min(nous.length, Math.round(N_Q * (+SET.nous || 0) / 100));
+  const nR = Math.min(rest.length, N_Q - nN);
+  return shuffle(nous.slice(0, nN).concat(rest.slice(0, nR))).map(x => x.i);
+}
 function startGame(){
   if (H.players.size < 1) { H.note = 'Il faut au moins un joueur connecté.'; renderHost(); return; }
-  H.qs = shuffle(POOL().map((_, i) => i)).slice(0, N_Q);
+  H.qs = pickQuestions();
   H.qi = -1; H.jokerUsed = new Set(); H.note = '';
   H.players.forEach(p => { p.score = 0; p.last = 0; });
   nextQ();
@@ -381,7 +401,7 @@ function nextQ(){
   H.phase = 'q'; H.ans = new Map(); H.jok = new Map(); H.start = Date.now(); H.note = '';
   H.buzzMode = SET.mode === 'buzz'; H.buzzer = null; H.wrong = new Set(); H.bzWinner = null; H.bzPts = 0;
   const Q = curQ();
-  H.players.forEach(p => { p.last = 0; send(p.conn, { t: 'q', n: H.qi + 1, total: H.qs.length, q: Q.q, o: Q.o, buzz: SET.mode === 'buzz' }); });
+  H.players.forEach(p => { p.last = 0; send(p.conn, { t: 'q', n: H.qi + 1, total: H.qs.length, q: Q.q, o: Q.o, buzz: SET.mode === 'buzz', th: themeOf(Q.t) }); });
   startTimer();
   renderHost();
 }
@@ -488,18 +508,20 @@ function renderLobby(app){
     </div></div>
     <div class="card set" style="margin-top:20px">
       <div class="kicker">Réglages de la soirée</div>
+      <div class="row" style="margin-top:10px;font-size:14px">${Object.values(THEMES).map(t => `<span style="color:${t.c};font-weight:700">● ${t.label}</span>`).join('')}</div>
       <div class="row" style="margin-top:12px">
         <label>Titre<input data-set="title" value="${esc(SET.title)}" maxlength="40"></label>
         <label>Questions<select data-set="nq">${[5, 10, 15, 20].map(v => opt(v, SET.nq, v)).join('')}</select></label>
         <label>Temps par question<select data-set="qtime">${[10, 20, 30, 45].map(v => opt(v, SET.qtime, v + ' s')).join('')}</select></label>
         <label>Couleur<select data-set="accent">${Object.keys(ACCENTS).map(k => opt(k, SET.accent, k)).join('')}</select></label>
         <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Buzzer')}</select></label>
+        <label>Part « Nous »<select data-set="nous">${[0, 25, 50, 75, 100].map(v => opt(v, SET.nous, v + ' %')).join('')}</select></label>
       </div>
     </div>
     <div class="card set" style="margin-top:20px">
       <div class="kicker">Mes questions : ${cq.length} ajoutée${cq.length > 1 ? 's' : ''} · ${window.QUESTIONS.length} dans la banque</div>
       <div class="qform">
-        <input id="cq" placeholder="Ta question" maxlength="200">
+        <div class="row"><select id="ct">${Object.keys(THEMES).map(k => `<option value="${k}">${THEMES[k].label}</option>`).join('')}</select><input id="cq" placeholder="Ta question" maxlength="200" style="flex:1"></div>
         <div class="qo">${[0, 1, 2, 3].map(k => `<input id="co${k}" placeholder="${LET[k]}. réponse" maxlength="80">`).join('')}</div>
         <div class="row"><label style="font-size:14px;color:var(--mute)">Bonne réponse <select id="ca">${[0, 1, 2, 3].map(k => `<option value="${k}">${LET[k]}</option>`).join('')}</select></label>
         <input id="cf" placeholder="Fait insolite (facultatif)" maxlength="200" style="flex:1;min-width:200px"></div>
@@ -514,7 +536,7 @@ function addCustom(){
   const q = $('#cq').value.trim(), o = [0, 1, 2, 3].map(k => $('#co' + k).value.trim()), a = +$('#ca').value;
   if (!q || o.some(x => !x)) { H.qnote = 'Remplis la question et les 4 réponses.'; renderHost(); return; }
   const list = customQ();
-  list.push({ t: 'perso', q, o, a, f: $('#cf').value.trim() || 'Question de la soirée.' });
+  list.push({ t: $('#ct').value, q, o, a, f: $('#cf').value.trim() || 'Question de la soirée.' });
   try { localStorage.setItem('rdr-custom', JSON.stringify(list)); H.qnote = 'Question ajoutée ✓'; } catch (e) { H.qnote = 'Impossible d’enregistrer sur cet appareil.'; }
   renderHost();
 }
@@ -549,7 +571,7 @@ function renderGame(app){
     : `<button class="big" data-act="reveal">Révéler la réponse</button>`;
   app.innerHTML = `<div class="tv">
     <div class="card">
-      <div class="row" style="justify-content:space-between"><span class="kicker">Question ${n} / ${H.qs.length}</span>
+      <div class="row" style="justify-content:space-between"><span class="kicker">Question ${n} / ${H.qs.length} · <b style="color:${TH(themeOf(Q.t)).c}">${TH(themeOf(Q.t)).label}</b></span>
         ${reveal_ ? '' : `<span class="tnum" id="tnum">${QTIME}</span>`}</div>
       ${reveal_ ? '' : '<div class="bar"><i id="tbar" style="width:100%"></i></div>'}
       <h2>${esc(Q.q)}</h2>
@@ -631,7 +653,7 @@ function bouStart(){
 function bouStop(){
   if (!P.bou || P.bou.done) return;
   P.bou.done = true; cancelAnimationFrame(P.bouRaf); clearTimeout(P.bouT);
-  const s = Math.max(0, Math.round(100 - Math.abs(bouPos() - P.bou.target) * 5));
+  const d = Math.abs(bouPos() - P.bou.target); const s = d <= 5 ? Math.round(10 - d) : 0;
   P.bou.score = s;
   P.conn.send({ t: 'bouRes', s });
   P.phase = 'bouRes'; phoneRender();
@@ -675,7 +697,7 @@ function phoneRender(){
   }
   else if (P.phase === 'q') {
     const q = P.q;
-    app.innerHTML = `<div class="ph"><div class="kicker">Question ${q.n} / ${q.total}</div><div class="phq">${esc(q.q)}</div>
+    app.innerHTML = `<div class="ph"><div class="kicker">Question ${q.n} / ${q.total} · <b style="color:${TH(q.th).c}">${TH(q.th).label}</b></div><div class="phq">${esc(q.q)}</div>
       <div class="pbtns">${q.o.map((o, k) => `<button class="pb" style="background:${COLORS[k]}" data-pa="ans" data-k="${k}" ${P.elim.includes(k) ? 'disabled' : ''}><span style="font-size:30px">${SHAPES[k]}</span><span>${LET[k]}. ${esc(o)}</span></button>`).join('')}</div>
       <div class="row" style="margin-top:16px;justify-content:center">${P.jokerUsed ? '<span class="chip">🃏 Joker utilisé</span>' : '<button class="chip" data-pa="joker">🃏 Joker 50/50 (points divisés par deux)</button>'}</div></div>`;
   }
@@ -701,10 +723,10 @@ function phoneRender(){
     const head = r.z < 0 ? 'Pas de tir' : (r.goal ? (r.pan ? 'PANENKA ! +2' : 'BUT ! +1') : 'ARRÊT !');
     app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg" style="color:${r.goal ? 'var(--ok)' : 'var(--ko)'}">${head}</div><p>${esc(r.txt)}</p>${r.z < 0 ? '' : `<p>Le gardien a plongé ${DIRS[r.g]}.</p>`}<p class="note">Attends le prochain tir sur l’écran.</p></div>`;
   }
-  else if (P.phase === 'bouchon') app.innerHTML = `<div class="ph" style="text-align:center"><div class="kicker">🍾 Le Bouchon</div><h1 style="font-size:28px">Stoppe dans la zone verte !</h1>
+  else if (P.phase === 'bouchon') app.innerHTML = `<div class="ph" style="text-align:center"><div class="kicker">🍾 Le Bouchon</div><h1 style="font-size:28px">Stoppe dans la zone verte !</h1><p>Le curseur fait des allers-retours. Appuie sur STOP quand il est dans la zone verte : plus tu es au centre, plus tu gagnes de points (jusqu’à 10).</p>
     <div class="bou"><div class="bzone" style="left:${P.bou.target - 5}%"></div><div class="bmark" id="bmark"></div></div>
     <button class="big" style="width:100%;margin-top:24px;font-size:28px" data-pa="bouStop">🍾 STOP !</button></div>`;
-  else if (P.phase === 'bouRes') app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg">${P.bou.score} / 100</div><p>Attends les autres…</p></div>`;
+  else if (P.phase === 'bouRes') app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg">+${P.bou.score} point(s)</div><p>Attends les autres…</p></div>`;
   else if (P.phase === 'race') app.innerHTML = `<div class="ph" style="text-align:center"><div class="kicker">🫧 Course à la mousse</div><div class="big-msg">TAPE, vite !</div>
     <button class="big" style="width:100%;height:55vh;font-size:44px;border-radius:24px" data-pa="tap">🫧 <span id="rn">${P.race.n}</span></button></div>`;
   else if (P.phase === 'raceRes') app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg">${P.race ? P.race.n : 0} taps</div><p>Attends les autres…</p></div>`;
