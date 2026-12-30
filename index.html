@@ -90,6 +90,7 @@ p{color:var(--mute);line-height:1.5}
 .bmark{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 14px #fff}
 .tbanner{display:inline-block;padding:8px 18px;border-radius:999px;font-weight:800;font-size:clamp(18px,2.6vw,30px);color:#fff;letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px;text-shadow:0 1px 3px rgba(0,0,0,.35)}
 .o.dim{text-decoration:line-through}
+.ph > .tbanner:first-child{margin-top:34px}
 </style>
 </head>
 <body>
@@ -651,7 +652,7 @@ function renderGame(app){
     : `<button class="big" data-act="reveal">Révéler la réponse</button>`;
   app.innerHTML = `<div class="tv">
     <div class="card" style="background:linear-gradient(135deg,${TH(themeOf(Q.t)).c}33,var(--card))">
-      <div class="tbanner" style="background:${TH(themeOf(Q.t)).c}">${TH(themeOf(Q.t)).label}</div>
+      <div class="tbanner" style="background:${TH(themeOf(Q.t)).c}">${TH(themeOf(Q.t)).label}</div>${H.buzzMode ? '<div class="tbanner" style="background:#ef4444;margin-left:10px">🔔 BUZZER</div>' : ''}
       <div class="row" style="justify-content:space-between"><span class="kicker">Question ${n} / ${H.qs.length} · <b style="color:${TH(themeOf(Q.t)).c}">${TH(themeOf(Q.t)).label}</b></span>
         ${reveal_ ? '' : `<span class="tnum" id="tnum">${QTIME}</span>`}</div>
       ${reveal_ ? '' : '<div class="bar"><i id="tbar" style="width:100%"></i></div>'}
