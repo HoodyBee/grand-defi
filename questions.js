@@ -306,7 +306,7 @@ window.QUESTIONS = [
 {t:'cine', q:"Quel mage trahit ses alliés et vit dans la tour d’Orthanc ?", o:["Saruman", "Théoden", "Sauron", "Gollum"], a:0, f:"Il devient le traître du film."},
 {t:'cine', q:"Comment s’appelle la montagne où l’Anneau doit être détruit ?", o:["La Montagne Bleue", "Le Mont du Destin", "Le Pic solitaire", "Le Mont Gris"], a:1, f:"Au cœur du Mordor."},
 {t:'cine', q:"Comment s’appelle l’anneau qui commande tous les autres ?", o:["La Pierre de vie", "L’Anneau de feu", "Le Sceptre", "L’Anneau unique"], a:3, f:"Forgé par Sauron."},
-  {t:'champ', q:"Combien de pizzerias existe-t-il à Sézanne ?", o:["2", "5", "1", "3"], a:3, f:"Duo Pizza, Duo Braisé et le Kiosque à Pizza."},
+  {t:'champ', q:'Combien de pizzerias existe-t-il à Sézanne ?', o:['1','2','3','4'], a:2, f:'Il y en a trois : Duo Pizza, Duo Braisé et le Kiosque à Pizza.'},
   {t:'mus', q:"De quelle ville vient le rappeur Jul ?", o:["Lyon", "Nantes", "Marseille", "Lille"], a:2, f:"Un des rappeurs français les plus écoutés par les jeunes."},
   {t:'mus', q:"Quel rappeur américain a sorti « Not Like Us » en 2024 ?", o:["Travis Scott", "Kendrick Lamar", "J. Cole", "Drake"], a:1, f:"Un titre très présent dans l’actualité rap de 2024."},
   {t:'mus', q:"Quel rappeur texan a sorti « Sicko Mode » en 2018 ?", o:["Travis Scott", "Post Malone", "Future", "Lil Baby"], a:0, f:"Un des plus gros tubes de rap des années 2010."},
@@ -318,4 +318,9 @@ window.QUESTIONS = [
   {t:'mus', q:"Quel rappeur a sorti « In Da Club » en 2003 ?", o:["50 Cent", "Ja Rule", "Nelly", "Ludacris"], a:0, f:"Le tube de l’été 2003 partout dans le monde."},
   {t:'mus', q:"Quel producteur a sorti l’album « The Chronic » en 1992 ?", o:["Dr Dre", "Timbaland", "Kanye West", "Pharrell Williams"], a:0, f:"Un album qui a lancé le G-funk."},
   {t:'mus', q:"Quel rappeur a sorti « Gin and Juice » en 1994 ?", o:["Ice-T", "Coolio", "Warren G", "Snoop Dogg"], a:3, f:"Le rappeur californien à la voix reconnaissable entre mille."},
+  {t:'champ', q:"Combien d’habitants environ compte Sézanne ?", o:["25 000", "60 000", "6 000", "600"], a:2, f:"Une petite ville de la Marne, à côté du vignoble."},
+  {t:'mus', q:"Quel groupe de rap français est formé par Kool Shen et JoeStar ?", o:["IAM", "Sniper", "NTM", "Assassin"], a:2, f:"Un groupe culte des années 90."},
+  {t:'mus', q:"Quel rappeur est connu pour le titre « Without Me » ?", o:["Jay-Z", "Nas", "Eminem", "50 Cent"], a:2, f:"Un titre sorti en 2002."},
+  {t:'mus', q:"Lequel de ces rappeurs n’est pas français ?", o:["Eminem", "Niro", "Ninho", "Koba LaD"], a:0, f:"Les trois autres sont des rappeurs français."},
+  {t:'perso', q:"Quel rappeur Johan aime-t-il beaucoup ?", o:["Ninho", "Niro", "Koba LaD", "La Fouine"], a:3, f:"Johan a bon goût."},
 ];
