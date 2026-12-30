@@ -118,9 +118,10 @@ const THEMES = {
   gen: { label: 'Culture générale', c: '#f59e0b' },
   math: { label: 'Calculs', c: '#06b6d4' },
   voy: { label: 'Voyages', c: '#3b82f6' },
-  nous: { label: 'Nous', c: '#ec4899' }
+  nous: { label: 'Nous', c: '#ec4899' },
+  cuisine: { label: 'Cuisine', c: '#f97316' }
 };
-const TAG_THEME = { foot: 'sport', tennis: 'sport', cine: 'cine', mus: 'mus', gen: 'gen', champ: 'gen', math: 'math', voy: 'voy', perso: 'nous' };
+const TAG_THEME = { foot: 'sport', tennis: 'sport', cine: 'cine', mus: 'mus', gen: 'gen', champ: 'gen', math: 'math', voy: 'voy', perso: 'nous', cuisine: 'cuisine' };
 const themeOf = t => TAG_THEME[t] || (THEMES[t] ? t : 'gen');
 const TH = k => THEMES[k] || { label: '', c: '#e8c46a' };
 const GAGES = [
