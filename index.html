@@ -85,6 +85,9 @@ p{color:var(--mute);line-height:1.5}
 .zl{position:absolute;bottom:-26px;width:33%;text-align:center;font-size:14px;color:var(--mute)}
 .zl0{left:0}.zl1{left:33%}.zl2{left:66%}
 @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+.bou{position:relative;height:90px;border-radius:14px;background:#0e1426;border:2px solid rgba(255,255,255,.15);margin:20px 0;overflow:hidden}
+.bzone{position:absolute;top:0;bottom:0;background:rgba(34,197,94,.55)}
+.bmark{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 14px #fff}
 </style>
 </head>
 <body>
@@ -198,6 +201,14 @@ function hostMsg(c, m){
     H.ans.set(c.peer, { k, ms: Date.now() - H.start });
     renderHost();
     if (H.ans.size >= H.players.size) reveal();
+  } else if (m.t === 'bouRes' || m.t === 'raceRes') {
+    if (H.phase !== 'mini' || !H.mini || !H.players.has(c.peer) || H.mini.res.has(c.peer)) return;
+    if (m.t === 'bouRes' && H.mini.kind !== 'bouchon') return;
+    if (m.t === 'raceRes' && H.mini.kind !== 'race') return;
+    const v = m.t === 'bouRes' ? Math.max(0, Math.min(100, Number(m.s) || 0)) : Math.max(0, Math.min(999, Math.floor(Number(m.n) || 0)));
+    H.mini.res.set(c.peer, v);
+    renderHost();
+    if (H.mini.res.size >= H.players.size) miniEnd();
   } else if (m.t === 'shoot') {
     penShoot(c.peer, Number(m.z));
   } else if (m.t === 'joker') {
@@ -221,6 +232,58 @@ const PAN_GOAL = ['PANENKA réussie ! Le gardien s’est jeté, et la balle est 
 const PAN_SAVE = ['Panenka ratée : le gardien est resté debout et a attrapé le ballon sans bouger 😂'];
 const SKIP_TXT = ['Le tir ne part pas. Raté, et tout le monde le sait 😅'];
 H.pen = null;
+H.mini = null;
+H.miniT = 0;
+const GAGES_FIN = [
+  '🍾 Sers un verre de champagne (ou de jus) à chacun des autres, avec le sourire.',
+  '🍽️ Débarrasse le prochain plat, tout seul, sans aide.',
+  '💃 Fais la danse de la victoire, celle qui fait rire toute la table.',
+  '⚽ Fais la célébration de Lamine Yamal devant tout le monde, en criant « Siii ! ».',
+  '🎤 Chante le refrain de ton choix, sans musique, pendant 20 secondes.',
+  '🥂 Porte un toast en quatre vers rimés sur le réveillon.',
+  '🧹 Fais la vaisselle de la prochaine assiette, en silence.'
+];
+function startMini(kind){
+  if (H.players.size < 1) { H.note = 'Il faut au moins un joueur connecté.'; renderHost(); return; }
+  clearInterval(H.timer); clearTimeout(H.miniT);
+  H.mini = { kind, res: new Map(), rows: [] };
+  H.phase = 'mini'; H.note = '';
+  H.players.forEach(p => { p.score = 0; p.last = 0; send(p.conn, kind === 'bouchon' ? { t: 'bouchon' } : { t: 'race', secs: 10 }); });
+  H.miniT = setTimeout(miniEnd, 17000);
+  renderHost();
+}
+function miniEnd(){
+  if (H.phase !== 'mini' || !H.mini) return;
+  clearTimeout(H.miniT);
+  const kind = H.mini.kind;
+  const rows = [...H.players.values()].map(p => ({ id: p.id, name: p.name, val: H.mini.res.has(p.id) ? H.mini.res.get(p.id) : null }));
+  rows.sort((a, b) => (b.val === null ? -1 : b.val) - (a.val === null ? -1 : a.val));
+  rows.forEach((r, i) => {
+    if (r.val === null) r.pts = 0;
+    else if (kind === 'bouchon') r.pts = Math.round(r.val / 10);
+    else r.pts = [10, 6, 3][i] || 1;
+    H.players.get(r.id).score += r.pts;
+  });
+  H.mini.rows = rows;
+  H.phase = 'miniend';
+  H.players.forEach(p => send(p.conn, { t: 'miniRes', kind, rows: rows.map(r => ({ name: r.name, val: r.val, pts: r.pts })) }));
+  renderHost();
+}
+function renderMini(app){
+  const M = H.mini, title = M.kind === 'bouchon' ? '🍾 Le Bouchon' : '🫧 Course à la mousse';
+  if (H.phase === 'mini') {
+    app.innerHTML = `<div class="card" style="max-width:800px;margin:0 auto;text-align:center"><div class="kicker">${title}</div>
+      <h2>${M.kind === 'bouchon' ? 'Arrête le bouchon pile dans la zone verte !' : 'Tapez le plus vite possible pendant 10 secondes !'}</h2>
+      <p class="fact">${M.res.size} / ${H.players.size} ont joué…</p>
+      <div class="ctrl row" style="justify-content:center"><button class="big" data-act="miniEnd">Voir les résultats</button><button class="chip ghost" data-act="stop">Arrêter</button></div>
+      <div class="note">${esc(H.note)}</div></div>`;
+    return;
+  }
+  app.innerHTML = `<div class="card" style="max-width:800px;margin:0 auto">
+    <div class="kicker">${title} · résultats</div>
+    <ol style="list-style:none;padding:0">${M.rows.map((r, i) => `<li style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:22px"><span>${i + 1}. ${esc(r.name)}</span><b>${r.val === null ? 'pas joué' : (M.kind === 'bouchon' ? r.val + ' / 100' : r.val + ' taps')} · <span style="color:var(--gold)">+${r.pts}</span></b></li>`).join('')}</ol>
+    <div class="ctrl row" style="justify-content:center;margin-top:18px"><button class="big" data-act="${M.kind === 'bouchon' ? 'startBou' : 'startRace'}">Rejouer</button><button class="chip ghost" data-act="stop">← Retour au salon</button></div></div>`;
+}
 function startPen(){
   if (H.players.size < 1) { H.note = 'Il faut au moins un joueur connecté.'; renderHost(); return; }
   clearInterval(H.timer);
@@ -339,6 +402,8 @@ function finish(){
   H.phase = 'end';
   const rank = ranking();
   bcast({ t: 'end', rank: rank.map((p, i) => ({ name: p.name, score: p.score, place: i + 1 })) });
+  const last = rank[rank.length - 1];
+  if (last && rank.length > 1) { send(last.conn, { t: 'gage', text: '🏆 Gage du dernier : ' + pick(GAGES_FIN) }); H.note = last.name + ' a le gage du dernier'; }
   renderHost();
 }
 function ranking(){ return [...H.players.values()].sort((a, b) => b.score - a.score); }
@@ -359,12 +424,14 @@ function hostAct(a, d){
     case 'next': nextQ(); break;
     case 'gage': sendGage(d.id); break;
     case 'gageRand': { const ids = [...H.players.keys()]; if (ids.length) sendGage(ids[Math.floor(Math.random() * ids.length)]); break; }
-    case 'startPen': startPen(); break;
+    case 'startBou': startMini('bouchon'); break;
+    case 'startRace': startMini('race'); break;
+    case 'miniEnd': miniEnd(); break;
     case 'penNext': penNext(); break;
     case 'penSkip': penSkip(); break;
     case 'addQ': addCustom(); break;
     case 'delQ': delCustom(+d.i); break;
-    case 'stop': clearInterval(H.timer); H.phase = 'lobby'; H.note = ''; bcast({ t: 'wait' }); renderHost(); break;
+    case 'stop': clearInterval(H.timer); clearTimeout(H.miniT); H.phase = 'lobby'; H.note = ''; bcast({ t: 'wait' }); renderHost(); break;
   }
 }
 function renderHost(){
@@ -373,7 +440,7 @@ function renderHost(){
   if (!H.code) { app.innerHTML = '<p>Création de la salle…</p>'; return; }
   if (H.phase === 'lobby') return renderLobby(app);
   if (H.phase === 'end') return renderEnd(app);
-  if (H.phase === 'pen') return renderPen(app);
+  if (H.phase === 'mini' || H.phase === 'miniend') return renderMini(app);
   renderGame(app);
 }
 function renderLobby(app){
@@ -385,7 +452,7 @@ function renderLobby(app){
       <div class="code">${H.code}</div>
       <p>Scannez le QR code, ou allez sur le site, cliquez « Je rejoins » et tapez le code.</p>
       <div id="qr"></div>
-      <div class="ctrl row"><button class="big" data-act="start">▶ Lancer (${N_Q} questions)</button><button class="chip" data-act="startPen">⚽ Tirs au but (3 tirs chacun)</button><button class="chip ghost" data-act="goLand">← Accueil</button></div>
+      <div class="ctrl row"><button class="big" data-act="start">▶ Lancer (${N_Q} questions)</button><button class="chip" data-act="startBou">🍾 Le Bouchon</button><button class="chip" data-act="startRace">🫧 Course à la mousse</button><button class="chip ghost" data-act="goLand">← Accueil</button></div>
       <div class="note">${esc(H.note)}</div>
     </div>
     <div class="plist"><div class="kicker">Joueurs connectés (${list.length})</div>
@@ -500,11 +567,37 @@ function phoneMsg(m){
     case 'r': P.phase = 'r'; P.result = m; break;
     case 'wait': P.phase = 'wait'; P.result = null; break;
     case 'gage': $('#ggt').textContent = m.text; $('#gg').classList.add('on'); break;
+    case 'bouchon': bouStart(); break;
+    case 'race': P.phase = 'race'; P.race = { n: 0 }; clearTimeout(P.raceT);
+      P.raceT = setTimeout(() => { P.conn.send({ t: 'raceRes', n: P.race.n }); P.phase = 'raceRes'; phoneRender(); }, (m.secs || 10) * 1000); break;
+    case 'miniRes': P.phase = 'miniRes'; P.mini = m; break;
     case 'penAim': P.pen = m; P.phase = m.shooter ? 'penaim' : 'penwait'; break;
     case 'penRes': P.pen = Object.assign({}, P.pen || {}, m); P.phase = 'penres'; break;
     case 'end': P.phase = 'end'; P.rank = m.rank; break;
   }
   phoneRender();
+}
+function bouPos(){ const ph = ((performance.now() - P.bou.t0) % 2400) / 2400; return (ph < 0.5 ? ph * 2 : (1 - ph) * 2) * 100; }
+function bouStart(){
+  clearTimeout(P.bouT); cancelAnimationFrame(P.bouRaf);
+  P.phase = 'bouchon';
+  P.bou = { target: 15 + Math.random() * 70, t0: performance.now(), done: false, score: null };
+  phoneRender();
+  const loop = () => {
+    if (!P.bou || P.bou.done) return;
+    const el = $('#bmark'); if (el) el.style.left = bouPos() + '%';
+    P.bouRaf = requestAnimationFrame(loop);
+  };
+  loop();
+  P.bouT = setTimeout(bouStop, 9000);
+}
+function bouStop(){
+  if (!P.bou || P.bou.done) return;
+  P.bou.done = true; cancelAnimationFrame(P.bouRaf); clearTimeout(P.bouT);
+  const s = Math.max(0, Math.round(100 - Math.abs(bouPos() - P.bou.target) * 5));
+  P.bou.score = s;
+  P.conn.send({ t: 'bouRes', s });
+  P.phase = 'bouRes'; phoneRender();
 }
 function phoneAct(a, d){
   if (a === 'join') {
@@ -516,6 +609,8 @@ function phoneAct(a, d){
   else if (a === 'ans' && P.phase === 'q' && P.sent < 0) { P.sent = Number(d.k); P.conn.send({ t: 'a', k: P.sent }); P.phase = 'sent'; phoneRender(); }
   else if (a === 'joker' && P.phase === 'q' && P.sent < 0 && !P.jokerUsed) { P.jokerUsed = true; P.conn.send({ t: 'joker' }); phoneRender(); }
   else if (a === 'shoot' && P.phase === 'penaim') { P.conn.send({ t: 'shoot', z: Number(d.z) }); P.phase = 'penwait'; P.pen = Object.assign({}, P.pen, { mine: Number(d.z) }); phoneRender(); }
+  else if (a === 'bouStop' && P.phase === 'bouchon') bouStop();
+  else if (a === 'tap' && P.phase === 'race' && P.race) { P.race.n++; const el = $('#rn'); if (el) el.textContent = P.race.n; }
   else if (a === 'ggOk') { $('#gg').classList.remove('on'); }
   else if (a === 'retry') { P.phase = 'join'; P.prefill = P.prefill || ''; phoneRender(); }
 }
@@ -560,6 +655,19 @@ function phoneRender(){
     const r = P.pen;
     const head = r.z < 0 ? 'Pas de tir' : (r.goal ? (r.pan ? 'PANENKA ! +2' : 'BUT ! +1') : 'ARRÊT !');
     app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg" style="color:${r.goal ? 'var(--ok)' : 'var(--ko)'}">${head}</div><p>${esc(r.txt)}</p>${r.z < 0 ? '' : `<p>Le gardien a plongé ${DIRS[r.g]}.</p>`}<p class="note">Attends le prochain tir sur l’écran.</p></div>`;
+  }
+  else if (P.phase === 'bouchon') app.innerHTML = `<div class="ph" style="text-align:center"><div class="kicker">🍾 Le Bouchon</div><h1 style="font-size:28px">Stoppe dans la zone verte !</h1>
+    <div class="bou"><div class="bzone" style="left:${P.bou.target - 5}%"></div><div class="bmark" id="bmark"></div></div>
+    <button class="big" style="width:100%;margin-top:24px;font-size:28px" data-pa="bouStop">🍾 STOP !</button></div>`;
+  else if (P.phase === 'bouRes') app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg">${P.bou.score} / 100</div><p>Attends les autres…</p></div>`;
+  else if (P.phase === 'race') app.innerHTML = `<div class="ph" style="text-align:center"><div class="kicker">🫧 Course à la mousse</div><div class="big-msg">TAPE, vite !</div>
+    <button class="big" style="width:100%;height:55vh;font-size:44px;border-radius:24px" data-pa="tap">🫧 <span id="rn">${P.race.n}</span></button></div>`;
+  else if (P.phase === 'raceRes') app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg">${P.race ? P.race.n : 0} taps</div><p>Attends les autres…</p></div>`;
+  else if (P.phase === 'miniRes') {
+    const me = (P.mini.rows || []).find(r => r.name === P.name);
+    app.innerHTML = `<div class="ph card"><div class="kicker">${P.mini.kind === 'bouchon' ? '🍾 Le Bouchon' : '🫧 Course à la mousse'} · résultats</div>
+      <ol style="list-style:none;padding:0">${(P.mini.rows || []).map((r, i) => `<li style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)"><span>${i + 1}. ${esc(r.name)}</span><b>${r.val === null ? '—' : r.val}</b></li>`).join('')}</ol>
+      <p class="fact">Tu gagnes ${me ? me.pts : 0} point(s).</p></div>`;
   }
   else app.innerHTML = '<div class="ph card"><p>En attente de l’écran…</p></div>';
 }
