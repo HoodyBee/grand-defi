@@ -88,6 +88,8 @@ p{color:var(--mute);line-height:1.5}
 .bou{position:relative;height:90px;border-radius:14px;background:#0e1426;border:2px solid rgba(255,255,255,.15);margin:20px 0;overflow:hidden}
 .bzone{position:absolute;top:0;bottom:0;background:rgba(34,197,94,.55)}
 .bmark{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 14px #fff}
+.tbanner{display:inline-block;padding:8px 18px;border-radius:999px;font-weight:800;font-size:clamp(18px,2.6vw,30px);color:#fff;letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.o.dim{text-decoration:line-through}
 </style>
 </head>
 <body>
@@ -118,7 +120,7 @@ const THEMES = {
   gen: { label: 'Culture générale', c: '#f59e0b' },
   math: { label: 'Calculs', c: '#06b6d4' },
   voy: { label: 'Voyages', c: '#3b82f6' },
-  nous: { label: 'Nous', c: '#ec4899' },
+  nous: { label: 'La Team', c: '#ec4899' },
   cuisine: { label: 'Cuisine', c: '#f97316' }
 };
 const TAG_THEME = { foot: 'sport', tennis: 'sport', cine: 'cine', mus: 'mus', gen: 'gen', champ: 'gen', math: 'math', voy: 'voy', perso: 'nous', cuisine: 'cuisine' };
@@ -227,6 +229,8 @@ function hostMsg(c, m){
     H.buzzer = c.peer;
     H.players.forEach(p => send(p.conn, { t: 'buzzed', who: c.peer, name: H.players.get(c.peer).name }));
     renderHost();
+  } else if (m.t === 'bzAns') {
+    if (c.peer === H.buzzer) judgeBuzz(Number(m.k));
   } else if (m.t === 'shoot') {
     penShoot(c.peer, Number(m.z));
   } else if (m.t === 'joker') {
@@ -286,6 +290,12 @@ function miniEnd(){
   H.phase = 'miniend';
   H.players.forEach(p => send(p.conn, { t: 'miniRes', kind, rows: rows.map(r => ({ name: r.name, val: r.val, pts: r.pts })) }));
   renderHost();
+}
+function renderWarn(app){
+  app.innerHTML = `<div class="card" style="max-width:900px;margin:8vh auto;text-align:center;border:3px solid #ef4444">
+    <div class="kicker" style="color:#ef4444">⚠️ Attention</div>
+    <h1 style="font-size:clamp(34px,6vw,68px)">Prochaine question : BUZZER</h1>
+    <p class="fact">Le premier qui buzze répond. Bonne réponse : +10 points. Mauvaise réponse : −5 points.</p></div>`;
 }
 function renderMini(app){
   const M = H.mini, title = M.kind === 'bouchon' ? '🍾 Le Bouchon' : '🫧 Course à la mousse';
@@ -372,6 +382,23 @@ function renderPen(app){
     <div class="ctrl"><div class="kicker">🎲 Gage pour un raté</div><div class="row" style="margin-top:8px">${[...H.players.values()].map(p => `<button class="chip" data-act="gage" data-id="${esc(p.id)}">🎲 ${esc(p.name)}</button>`).join('')}</div></div>
     <div class="note">${esc(H.note)}</div></div>`;
 }
+function judgeBuzz(k){
+  if (!H.buzzMode || H.phase !== 'q' || H.buzzer === null || !Number.isInteger(k) || k < 0 || k > 3) return;
+  const Q = curQ(), id = H.buzzer, p = H.players.get(id);
+  if (k === Q.a) {
+    if (p) p.score += 10;
+    H.bzWinner = id; H.bzPts = 10;
+    H.note = (p ? p.name : '?') + ' a trouvé : +10 points';
+    reveal();
+    return;
+  }
+  if (p) p.score -= 5;
+  H.wrong.add(id); H.bzWrongK.push(k); H.buzzer = null;
+  H.note = (p ? p.name : '?') + ' se trompe : −5 points. Les autres peuvent buzzer.';
+  H.players.forEach(q => send(q.conn, { t: 'buzzOpen', lock: id }));
+  if (H.wrong.size >= H.players.size) { H.note = 'Personne n’a trouvé…'; reveal(); return; }
+  renderHost();
+}
 function startTimer(){
   clearInterval(H.timer);
   H.timer = setInterval(() => {
@@ -391,7 +418,7 @@ function pickQuestions(){
 }
 function startGame(){
   if (H.players.size < 1) { H.note = 'Il faut au moins un joueur connecté.'; renderHost(); return; }
-  H.qs = pickQuestions();
+  H.qs = pickQuestions(); H.qBuzz = H.qs.map((_, i) => i % 2 === 1);
   H.qi = -1; H.jokerUsed = new Set(); H.note = '';
   H.players.forEach(p => { p.score = 0; p.last = 0; });
   nextQ();
@@ -399,10 +426,23 @@ function startGame(){
 function nextQ(){
   H.qi++;
   if (H.qi >= H.qs.length) return finish();
+  if (SET.mode === 'mix' && H.qBuzz && H.qBuzz[H.qi]) {
+    H.phase = 'warn';
+    H.note = '';
+    H.players.forEach(p => send(p.conn, { t: 'warn' }));
+    renderHost();
+    clearTimeout(H.warnT);
+    H.warnT = setTimeout(beginQ, 3500);
+    return;
+  }
+  beginQ();
+}
+function beginQ(){
+  if (H.qi >= H.qs.length) return finish();
   H.phase = 'q'; H.ans = new Map(); H.jok = new Map(); H.start = Date.now(); H.note = '';
-  H.buzzMode = SET.mode === 'buzz'; H.buzzer = null; H.wrong = new Set(); H.bzWinner = null; H.bzPts = 0;
+  H.buzzMode = SET.mode === 'buzz' || (SET.mode === 'mix' && !!(H.qBuzz && H.qBuzz[H.qi])); H.buzzer = null; H.wrong = new Set(); H.bzWinner = null; H.bzPts = 0; H.bzWrongK = [];
   const Q = curQ();
-  H.players.forEach(p => { p.last = 0; send(p.conn, { t: 'q', n: H.qi + 1, total: H.qs.length, q: Q.q, o: Q.o, buzz: SET.mode === 'buzz', th: themeOf(Q.t) }); });
+  H.players.forEach(p => { p.last = 0; send(p.conn, { t: 'q', n: H.qi + 1, total: H.qs.length, q: Q.q, o: Q.o, buzz: H.buzzMode, th: themeOf(Q.t) }); });
   startTimer();
   renderHost();
 }
@@ -456,23 +496,7 @@ function hostAct(a, d){
     case 'next': nextQ(); break;
     case 'gage': sendGage(d.id); break;
     case 'gageRand': { const ids = [...H.players.keys()]; if (ids.length) sendGage(ids[Math.floor(Math.random() * ids.length)]); break; }
-    case 'bzOk': {
-      if (!H.buzzMode || H.phase !== 'q' || H.buzzer === null) break;
-      const w = H.players.get(H.buzzer);
-      if (w) w.score += 10;
-      H.bzWinner = H.buzzer; H.bzPts = 10;
-      reveal();
-      break;
-    }
-    case 'bzKo': {
-      if (!H.buzzMode || H.phase !== 'q' || H.buzzer === null) break;
-      const wrongId = H.buzzer, w = H.players.get(wrongId);
-      if (w) { w.score -= 5; H.note = w.name + ' se trompe : −5 points. Les autres peuvent buzzer.'; }
-      H.wrong.add(wrongId); H.buzzer = null;
-      H.players.forEach(p => send(p.conn, { t: 'buzzOpen', lock: wrongId }));
-      renderHost();
-      break;
-    }
+    case 'bzAns': judgeBuzz(Number(d.k)); break;
     case 'startBou': startMini('bouchon'); break;
     case 'startRace': startMini('race'); break;
     case 'miniEnd': miniEnd(); break;
@@ -480,7 +504,7 @@ function hostAct(a, d){
     case 'penSkip': penSkip(); break;
     case 'addQ': addCustom(); break;
     case 'delQ': delCustom(+d.i); break;
-    case 'stop': clearInterval(H.timer); clearTimeout(H.miniT); H.phase = 'lobby'; H.note = ''; bcast({ t: 'wait' }); renderHost(); break;
+    case 'stop': clearInterval(H.timer); clearTimeout(H.miniT); clearTimeout(H.warnT); H.phase = 'lobby'; H.note = ''; bcast({ t: 'wait' }); renderHost(); break;
   }
 }
 function renderHost(){
@@ -490,6 +514,7 @@ function renderHost(){
   if (H.phase === 'lobby') return renderLobby(app);
   if (H.phase === 'end') return renderEnd(app);
   if (H.phase === 'mini' || H.phase === 'miniend') return renderMini(app);
+  if (H.phase === 'warn') return renderWarn(app);
   renderGame(app);
 }
 function renderLobby(app){
@@ -515,8 +540,8 @@ function renderLobby(app){
         <label>Questions<select data-set="nq">${[5, 10, 15, 20].map(v => opt(v, SET.nq, v)).join('')}</select></label>
         <label>Temps par question<select data-set="qtime">${[10, 20, 30, 45].map(v => opt(v, SET.qtime, v + ' s')).join('')}</select></label>
         <label>Couleur<select data-set="accent">${Object.keys(ACCENTS).map(k => opt(k, SET.accent, k)).join('')}</select></label>
-        <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Buzzer')}</select></label>
-        <label>Part « Nous »<select data-set="nous">${[0, 25, 50, 75, 100].map(v => opt(v, SET.nous, v + ' %')).join('')}</select></label>
+        <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Buzzer')}${opt('mix', SET.mode, 'Mixte : une question sur deux en buzzer')}</select></label>
+        <label>Part « La Team »<select data-set="nous">${[0, 25, 50, 75, 100].map(v => opt(v, SET.nous, v + ' %')).join('')}</select></label>
       </div>
     </div>
     <div class="card set" style="margin-top:20px">
@@ -556,22 +581,29 @@ function renderGame(app){
   const counts = [0, 0, 0, 0];
   H.ans.forEach(a => counts[a.k]++);
   const reveal_ = H.phase === 'r';
-  const opts = Q.o.map((o, k) => `<div class="o${reveal_ ? (k === Q.a ? ' ok' : ' dim') : ''}" style="background:${COLORS[k]}">
-      <span>${SHAPES[k]} ${LET[k]}. ${esc(o)}</span><small>${counts[k]} rép.</small></div>`).join('');
+  const clickable = H.buzzMode && H.phase === 'q' && H.buzzer !== null;
+  const opts = Q.o.map((o, k) => {
+    const ok = reveal_ && k === Q.a ? ' ok' : '';
+    const dim = reveal_ ? (k === Q.a ? '' : ' dim') : (H.bzWrongK && H.bzWrongK.includes(k) ? ' dim' : '');
+    const act = clickable ? ` data-act="bzAns" data-k="${k}" style="background:${COLORS[k]};cursor:pointer"` : ` style="background:${COLORS[k]}"`;
+    return `<div class="o${ok}${dim}"${act}>
+      <span>${SHAPES[k]} ${LET[k]}. ${esc(o)}</span><small>${counts[k]} rép.</small></div>`;
+  }).join('');
   const ranks = ranking().map((p, i) => `<li><span>${i + 1}. ${esc(p.name)}</span><b>${p.score}${reveal_ ? ` <small style="font-size:14px;color:var(--ok)">${p.last ? '+' + p.last : ''}</small>` : ''}</b></li>`).join('');
   const gageBtns = [...H.players.values()].map(p => `<button class="chip" data-act="gage" data-id="${esc(p.id)}">🎲 ${esc(p.name)}</button>`).join('');
   const last = H.qi + 1 >= H.qs.length;
   const bzW = H.buzzer !== null ? H.players.get(H.buzzer) : null;
   const bzCtl = H.buzzMode && !reveal_
     ? (bzW
-      ? `<div class="ctrl row"><span class="kicker">🔔 ${esc(bzW.name)} répond à voix haute</span><button class="big" data-act="bzOk">✅ Bonne réponse · +10</button><button class="big ghost" data-act="bzKo">❌ Faux · −5</button></div>`
-      : '<p class="note">🔔 Mode buzzer : en attente du premier buzz…</p>')
+      ? `<p class="note" style="font-size:18px">🔔 ${esc(bzW.name)} répond : clique la bonne réponse ici, ou sur son téléphone</p>`
+      : '<p class="note">🔔 Mode buzzer : le premier qui buzze répond (buzz sur les téléphones)</p>')
     : '';
   const mainBtn = reveal_
     ? `<button class="big" data-act="next">${last ? 'Résultats finaux 🏆' : 'Question suivante ▸'}</button>`
     : `<button class="big" data-act="reveal">Révéler la réponse</button>`;
   app.innerHTML = `<div class="tv">
-    <div class="card">
+    <div class="card" style="background:linear-gradient(135deg,${TH(themeOf(Q.t)).c}33,var(--card))">
+      <div class="tbanner" style="background:${TH(themeOf(Q.t)).c}">${TH(themeOf(Q.t)).label}</div>
       <div class="row" style="justify-content:space-between"><span class="kicker">Question ${n} / ${H.qs.length} · <b style="color:${TH(themeOf(Q.t)).c}">${TH(themeOf(Q.t)).label}</b></span>
         ${reveal_ ? '' : `<span class="tnum" id="tnum">${QTIME}</span>`}</div>
       ${reveal_ ? '' : '<div class="bar"><i id="tbar" style="width:100%"></i></div>'}
@@ -627,6 +659,7 @@ function phoneMsg(m){
     case 'r': P.phase = 'r'; P.result = m; break;
     case 'wait': P.phase = 'wait'; P.result = null; break;
     case 'gage': $('#ggt').textContent = m.text; $('#gg').classList.add('on'); break;
+    case 'warn': P.phase = 'warn'; break;
     case 'bouchon': bouStart(); break;
     case 'race': P.phase = 'race'; P.race = { n: 0 }; clearTimeout(P.raceT);
       P.raceT = setTimeout(() => { P.conn.send({ t: 'raceRes', n: P.race.n }); P.phase = 'raceRes'; phoneRender(); }, (m.secs || 10) * 1000); break;
@@ -672,6 +705,7 @@ function phoneAct(a, d){
   else if (a === 'bouStop' && P.phase === 'bouchon') bouStop();
   else if (a === 'tap' && P.phase === 'race' && P.race) { P.race.n++; const el = $('#rn'); if (el) el.textContent = P.race.n; }
   else if (a === 'buzz' && P.phase === 'q' && P.buzz && P.bstate === 'open') { P.bstate = 'sent'; P.conn.send({ t: 'buzz' }); phoneRender(); }
+  else if (a === 'bzAns' && P.phase === 'q' && P.buzz && P.bstate === 'mine') { P.bstate = 'sent'; P.conn.send({ t: 'bzAns', k: Number(d.k) }); phoneRender(); }
   else if (a === 'ggOk') { $('#gg').classList.remove('on'); }
   else if (a === 'retry') { P.phase = 'join'; P.prefill = P.prefill || ''; phoneRender(); }
 }
@@ -686,19 +720,23 @@ function phoneRender(){
       <button class="big" data-pa="join" style="width:100%">Rejoindre ▸</button>
       <div class="note">${esc(P.err)}</div></div>`;
   }
+  else if (P.phase === 'warn') app.innerHTML = `<div class="ph card" style="text-align:center;border:3px solid #ef4444"><div class="kicker" style="color:#ef4444">⚠️ Attention</div><div class="big-msg">La prochaine question est en BUZZER</div><p>Le premier qui buzze répond. +10 si c’est bon, −5 si c’est faux.</p></div>`;
   else if (P.phase === 'connecting') app.innerHTML = '<div class="ph card"><p>Connexion à la salle…</p></div>';
   else if (P.phase === 'error' || P.phase === 'lost') app.innerHTML = `<div class="ph card"><div class="big-msg">Déconnecté</div><p>${esc(P.err || 'La connexion avec l’écran a été coupée.')}</p><button class="big" onclick="location.reload()">Réessayer</button></div>`;
   else if (P.phase === 'wait') app.innerHTML = `<div class="ph card"><div class="kicker">Connecté</div><div class="big-msg">Bienvenue ${esc(P.name)} 👋</div><p>Attends que l’animateur lance la partie. Garde le téléphone allumé.</p></div>`;
   else if (P.phase === 'q' && P.buzz) {
-    const q = P.q, st = P.bstate;
-    const msg = st === 'mine' ? '🔔 C’est à toi ! Réponds à voix haute.' : st === 'other' ? esc(P.bname) + ' a buzzé…' : st === 'locked' ? 'Tu t’es trompé, attends la suite.' : st === 'sent' ? 'Buzz envoyé…' : 'Question ' + q.n + ' / ' + q.total;
-    app.innerHTML = `<div class="ph" style="text-align:center"><div class="kicker">🔔 Mode buzzer · question ${q.n} / ${q.total}</div><div class="phq">${esc(q.q)}</div>
-      <div class="big-msg" style="font-size:22px">${msg}</div>
-      <button class="big" style="width:100%;height:45vh;font-size:40px;border-radius:24px;background:${st === 'open' ? 'var(--ko)' : '#555'};color:#fff" data-pa="buzz" ${st === 'open' ? '' : 'disabled'}>🔔 BUZZ</button></div>`;
+    const q = P.q, st = P.bstate, c = TH(q.th).c;
+    let body;
+    if (st === 'mine') body = `<div class="big-msg" style="font-size:22px">🔔 C’est à toi ! Choisis la réponse :</div><div class="pbtns">${q.o.map((o, k) => `<button class="pb" style="background:${COLORS[k]}" data-pa="bzAns" data-k="${k}"><span style="font-size:26px">${SHAPES[k]}</span><span>${LET[k]}. ${esc(o)}</span></button>`).join('')}</div>`;
+    else {
+      const msg = st === 'other' ? esc(P.bname) + ' a buzzé…' : st === 'locked' ? 'Tu t’es trompé, attends la suite.' : st === 'sent' ? 'Envoyé…' : 'Le premier qui buzze répond !';
+      body = `<div class="big-msg" style="font-size:22px">${msg}</div><button class="big" style="width:100%;height:40vh;font-size:40px;border-radius:24px;background:${st === 'open' ? 'var(--ko)' : '#555'};color:#fff" data-pa="buzz" ${st === 'open' ? '' : 'disabled'}>🔔 BUZZ</button>`;
+    }
+    app.innerHTML = `<div class="ph" style="text-align:center"><div class="tbanner" style="background:${c}">${TH(q.th).label}</div><div class="kicker">🔔 Mode buzzer · question ${q.n} / ${q.total}</div><div class="phq">${esc(q.q)}</div>${body}</div>`;
   }
   else if (P.phase === 'q') {
     const q = P.q;
-    app.innerHTML = `<div class="ph"><div class="kicker">Question ${q.n} / ${q.total} · <b style="color:${TH(q.th).c}">${TH(q.th).label}</b></div><div class="phq">${esc(q.q)}</div>
+    app.innerHTML = `<div class="ph"><div class="tbanner" style="background:${TH(q.th).c}">${TH(q.th).label}</div><div class="kicker">Question ${q.n} / ${q.total}</div><div class="phq">${esc(q.q)}</div>
       <div class="pbtns">${q.o.map((o, k) => `<button class="pb" style="background:${COLORS[k]}" data-pa="ans" data-k="${k}" ${P.elim.includes(k) ? 'disabled' : ''}><span style="font-size:30px">${SHAPES[k]}</span><span>${LET[k]}. ${esc(o)}</span></button>`).join('')}</div>
       <div class="row" style="margin-top:16px;justify-content:center">${P.jokerUsed ? '<span class="chip">🃏 Joker utilisé</span>' : '<button class="chip" data-pa="joker">🃏 Joker 50/50 (points divisés par deux)</button>'}</div></div>`;
   }
