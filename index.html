@@ -102,13 +102,13 @@ p{color:var(--mute);line-height:1.5}
 /* ===== utilitaires ===== */
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const BZ_OK = 22, BZ_KO = 15, BUZZ_SECS = 4; // buzzer : bonus / malus, temps pour répondre après le buzz
+const BZ_OK = 22, BZ_KO = 15; let BUZZ_SECS = 4; // buzzer : bonus / malus, temps pour répondre après le buzz
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let N_Q = 10, QTIME = 20;
 const ACCENTS = { or: "#e8c46a", rose: "#f0a3b8", menthe: "#7fe0b4", bleu: "#8ab4ff" };
 let SET = Object.assign({ title: "Le Grand Défi", nq: 10, qtime: 20, accent: "or", mode: "all", nous: 50 }, (() => { try { return JSON.parse(localStorage.getItem("rdr-settings") || "{}"); } catch (e) { return {}; } })());
 function saveSet(){ try { localStorage.setItem("rdr-settings", JSON.stringify(SET)); } catch (e) {} applySet(); }
-function applySet(){ N_Q = +SET.nq || 10; QTIME = +SET.qtime || 20; document.documentElement.style.setProperty("--gold", ACCENTS[SET.accent] || ACCENTS.or); document.title = SET.title + " — Quiz en direct"; }
+function applySet(){ BUZZ_SECS = +SET.bsec || 4; N_Q = +SET.nq || 10; QTIME = +SET.qtime || 20; document.documentElement.style.setProperty("--gold", ACCENTS[SET.accent] || ACCENTS.or); document.title = SET.title + " — Quiz en direct"; }
 function customQ(){ try { return JSON.parse(localStorage.getItem("rdr-custom") || "[]"); } catch (e) { return []; } }
 function POOL(){ return window.QUESTIONS.concat(customQ()); }
 const PREFIX = 'rdr-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -630,7 +630,7 @@ function renderLobby(app){
         <label>Questions<select data-set="nq">${[5, 10, 15, 20].map(v => opt(v, SET.nq, v)).join('')}</select></label>
         <label>Temps par question<select data-set="qtime">${[10, 20, 30, 45].map(v => opt(v, SET.qtime, v + ' s')).join('')}</select></label>
         <label>Couleur<select data-set="accent">${Object.keys(ACCENTS).map(k => opt(k, SET.accent, k)).join('')}</select></label>
-        <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Buzzer : 4 secondes pour répondre (bonus / malus)')}${opt('mix', SET.mode, 'Mixte : des questions en buzzer')}</select></label><label>Une question buzzer sur<select data-set="every">${['2','3','4'].map(n => opt(n, String(SET.every || 2), n)).join('')}</select></label>
+        <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Buzzer (bonus / malus)')}${opt('mix', SET.mode, 'Mixte : des questions en buzzer')}</select></label><label>Une question buzzer sur<select data-set="every">${['2','3','4'].map(n => opt(n, String(SET.every || 2), n)).join('')}</select></label><label>Temps pour répondre après un buzz<select data-set="bsec">${['2','3','4','5','6','8'].map(n => opt(n, String(SET.bsec || 4), n + ' s')).join('')}</select></label>
         <label>Part « La Team »<select data-set="nous">${[0, 25, 50, 75, 100].map(v => opt(v, SET.nous, v + ' %')).join('')}</select></label>
       </div>
     </div>
