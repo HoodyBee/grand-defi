@@ -91,6 +91,7 @@ p{color:var(--mute);line-height:1.5}
 .tbanner{display:inline-block;padding:8px 18px;border-radius:999px;font-weight:800;font-size:clamp(18px,2.6vw,30px);color:#fff;letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px;text-shadow:0 1px 3px rgba(0,0,0,.35)}
 .o.dim{text-decoration:line-through}
 .ph > .tbanner:first-child{margin-top:34px}
+.bzbox{text-align:center;margin:10px 0}.bzcdnum{font-size:88px;font-weight:800;color:#ef4444;line-height:1}.bzbar{height:12px;background:#333;border-radius:6px;overflow:hidden;margin-top:8px}.bzbar div{height:100%;background:#ef4444}
 </style>
 </head>
 <body>
@@ -101,7 +102,7 @@ p{color:var(--mute);line-height:1.5}
 /* ===== utilitaires ===== */
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const BZ_OK = 20, BZ_KO = 15, BUZZ_SECS = 4; // buzzer : bonus / malus, temps pour répondre après le buzz
+const BZ_OK = 22, BZ_KO = 15, BUZZ_SECS = 4; // buzzer : bonus / malus, temps pour répondre après le buzz
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let N_Q = 10, QTIME = 20;
 const ACCENTS = { or: "#e8c46a", rose: "#f0a3b8", menthe: "#7fe0b4", bleu: "#8ab4ff" };
@@ -248,6 +249,8 @@ function hostMsg(c, m){
     H.players.forEach(p => send(p.conn, { t: 'buzzed', who: c.peer, name: H.players.get(c.peer).name, secs: BUZZ_SECS }));
     clearTimeout(H.buzzT);
     H.buzzT = setTimeout(buzzTimeout, BUZZ_SECS * 1000);
+    H.buzzEnd = Date.now() + BUZZ_SECS * 1000;
+    startBuzzFx();
     renderHost();
   } else if (m.t === 'bzAns') {
     if (!H.buzzMode || H.phase !== 'q' || H.buzzer !== c.peer) return;
@@ -408,12 +411,14 @@ function judgeBuzz(k){
   clearTimeout(H.buzzT);
   const Q = curQ(), id = H.buzzer, p = H.players.get(id);
   if (k === Q.a) {
+    buzzEndFx(true);
     if (p) p.score += BZ_OK;
     H.bzWinner = id; H.bzPts = BZ_OK;
     H.note = (p ? p.name : '?') + ' a trouvé le premier : +' + BZ_OK + ' points';
     reveal();
     return;
   }
+  buzzEndFx(false);
   if (p) p.score -= BZ_KO;
   H.wrong.add(id); H.bzWrongK.push(k); H.buzzer = null;
   H.note = (p ? p.name : '?') + ' se trompe : −' + BZ_KO + ' points. Les autres peuvent répondre.';
@@ -421,8 +426,38 @@ function judgeBuzz(k){
   if (H.wrong.size >= alive()) { H.note = 'Personne n’a trouvé…'; reveal(); return; }
   renderHost();
 }
+function audioCtx(){
+  if (!H.ac) { try { H.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (H.ac.state === 'suspended') H.ac.resume();
+  return H.ac;
+}
+function beep(f, dur, vol, type, delay){
+  const ac = audioCtx(); if (!ac) return;
+  const t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+  o.type = type || 'sine'; o.frequency.value = f;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function startBuzzFx(){
+  stopBuzzFx(); H.lastK = -1;
+  H.buzzIv = setInterval(() => {
+    const left = Math.max(0, H.buzzEnd - Date.now()), el = BUZZ_SECS * 1000 - left;
+    const cd = $('#bzcd'); if (cd) cd.textContent = Math.ceil(left / 1000);
+    const bar = $('#bzbar'); if (bar) bar.style.width = (left / (BUZZ_SECS * 1000)) * 100 + '%';
+    const k = Math.floor(el / 500);
+    if (left > 0 && k > H.lastK) { H.lastK = k; const fast = left <= 1500; beep(70, 0.12, 0.5, 'sine'); beep(fast ? 1400 : 900, 0.05, 0.12, 'square'); }
+    if (left <= 0) stopBuzzFx();
+  }, 100);
+}
+function stopBuzzFx(){ clearInterval(H.buzzIv); H.buzzIv = null; }
+function buzzEndFx(ok){
+  stopBuzzFx();
+  if (ok) { beep(660, 0.15, 0.3, 'sine'); beep(990, 0.25, 0.3, 'sine', 0.15); }
+  else beep(170, 0.6, 0.35, 'sawtooth');
+}
 function buzzTimeout(){
   if (!H.buzzMode || H.phase !== 'q' || H.buzzer === null) return;
+  buzzEndFx(false);
   const id = H.buzzer, p = H.players.get(id);
   if (p) p.score -= BZ_KO;
   H.wrong.add(id); H.buzzer = null;
@@ -450,7 +485,7 @@ function pickQuestions(){
 }
 function startGame(){
   if (alive() < 1) { H.note = 'Il faut au moins un joueur connecté.'; renderHost(); return; }
-  H.qs = pickQuestions(); H.built = H.qs.map(i => { const q = POOL()[i], perm = shuffle([0, 1, 2, 3]); return Object.assign({}, q, { o: perm.map(k => q.o[k]), a: perm.indexOf(q.a) }); }); H.qBuzz = H.qs.map((_, i) => i % 2 === 1);
+  H.qs = pickQuestions(); H.built = H.qs.map(i => { const q = POOL()[i], perm = shuffle([0, 1, 2, 3]); return Object.assign({}, q, { o: perm.map(k => q.o[k]), a: perm.indexOf(q.a) }); }); H.qBuzz = H.qs.map((_, i) => i % (+SET.every || 2) === (+SET.every || 2) - 1);
   H.qi = -1; H.jokerUsed = new Set(); H.note = '';
   H.players.forEach(p => { p.score = 0; p.last = 0; });
   nextQ();
@@ -523,7 +558,7 @@ function hostAct(a, d){
     case 'goHost': location.hash = 'host'; break;
     case 'goJoin': location.hash = 'join'; break;
     case 'goLand': location.hash = ''; break;
-    case 'start': startGame(); break;
+    case 'start': audioCtx(); startGame(); break;
     case 'reveal': reveal(); break;
     case 'next': nextQ(); break;
     case 'gage': sendGage(d.id); break;
@@ -589,7 +624,7 @@ function renderLobby(app){
         <label>Questions<select data-set="nq">${[5, 10, 15, 20].map(v => opt(v, SET.nq, v)).join('')}</select></label>
         <label>Temps par question<select data-set="qtime">${[10, 20, 30, 45].map(v => opt(v, SET.qtime, v + ' s')).join('')}</select></label>
         <label>Couleur<select data-set="accent">${Object.keys(ACCENTS).map(k => opt(k, SET.accent, k)).join('')}</select></label>
-        <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Buzzer : 4 secondes pour répondre (bonus / malus)')}${opt('mix', SET.mode, 'Mixte : une question sur deux en buzzer')}</select></label>
+        <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Buzzer : 4 secondes pour répondre (bonus / malus)')}${opt('mix', SET.mode, 'Mixte : des questions en buzzer')}</select></label><label>Une question buzzer sur<select data-set="every">${['2','3','4'].map(n => opt(n, String(SET.every || 2), n)).join('')}</select></label>
         <label>Part « La Team »<select data-set="nous">${[0, 25, 50, 75, 100].map(v => opt(v, SET.nous, v + ' %')).join('')}</select></label>
       </div>
     </div>
@@ -644,7 +679,7 @@ function renderGame(app){
   const bzW = H.buzzer !== null ? H.players.get(H.buzzer) : null;
   const bzCtl = H.buzzMode && !reveal_
     ? (bzW
-      ? `<p class="note" style="font-size:18px">🔔 ${esc(bzW.name)} répond : clique la bonne réponse ici, ou sur son téléphone</p>`
+      ? `<div class="bzbox"><div class="kicker">🔔 ${esc(bzW.name)} répond</div><div class="bzcdnum" id="bzcd">${Math.ceil(Math.max(0, H.buzzEnd - Date.now()) / 1000)}</div><div class="bzbar"><div id="bzbar" style="width:100%"></div></div></div>`
       : '<p class="note">🔔 Buzzer : le premier qui buzze sur son téléphone a ' + BUZZ_SECS + ' secondes pour répondre</p>')
     : '';
   const mainBtn = reveal_
