@@ -100,6 +100,7 @@ p{color:var(--mute);line-height:1.5}
 /* ===== utilitaires ===== */
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const BZ_OK = 500, BZ_KO = 250; // premier qui répond : bonus / malus
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let N_Q = 10, QTIME = 20;
 const ACCENTS = { or: "#e8c46a", rose: "#f0a3b8", menthe: "#7fe0b4", bleu: "#8ab4ff" };
@@ -246,7 +247,9 @@ function hostMsg(c, m){
     H.players.forEach(p => send(p.conn, { t: 'buzzed', who: c.peer, name: H.players.get(c.peer).name }));
     renderHost();
   } else if (m.t === 'bzAns') {
-    if (c.peer === H.buzzer) judgeBuzz(Number(m.k));
+    if (!H.buzzMode || H.phase !== 'q' || H.buzzer !== null || H.wrong.has(c.peer) || !H.players.has(c.peer)) return;
+    H.buzzer = c.peer;
+    judgeBuzz(Number(m.k));
   } else if (m.t === 'shoot') {
     penShoot(c.peer, Number(m.z));
   } else if (m.t === 'joker') {
@@ -310,8 +313,8 @@ function miniEnd(){
 function renderWarn(app){
   app.innerHTML = `<div class="card" style="max-width:900px;margin:8vh auto;text-align:center;border:3px solid #ef4444">
     <div class="kicker" style="color:#ef4444">⚠️ Attention</div>
-    <h1 style="font-size:clamp(34px,6vw,68px)">Prochaine question : BUZZER</h1>
-    <p class="fact">Le premier qui buzze répond. Bonne réponse : +10 points. Mauvaise réponse : −5 points.</p></div>`;
+    <h1 style="font-size:clamp(34px,6vw,68px)">Prochaine question : PREMIER QUI RÉPOND</h1>
+    <p class="fact">Le premier qui répond sur son téléphone est jugé. Bonne réponse : +${BZ_OK}. Mauvaise réponse : −${BZ_KO}.</p></div>`;
 }
 function renderMini(app){
   const M = H.mini, title = M.kind === 'bouchon' ? '🍾 Le Bouchon' : '🫧 Course à la mousse';
@@ -402,15 +405,15 @@ function judgeBuzz(k){
   if (!H.buzzMode || H.phase !== 'q' || H.buzzer === null || !Number.isInteger(k) || k < 0 || k > 3) return;
   const Q = curQ(), id = H.buzzer, p = H.players.get(id);
   if (k === Q.a) {
-    if (p) p.score += 10;
-    H.bzWinner = id; H.bzPts = 10;
-    H.note = (p ? p.name : '?') + ' a trouvé : +10 points';
+    if (p) p.score += BZ_OK;
+    H.bzWinner = id; H.bzPts = BZ_OK;
+    H.note = (p ? p.name : '?') + ' a trouvé le premier : +' + BZ_OK + ' points';
     reveal();
     return;
   }
-  if (p) p.score -= 5;
+  if (p) p.score -= BZ_KO;
   H.wrong.add(id); H.bzWrongK.push(k); H.buzzer = null;
-  H.note = (p ? p.name : '?') + ' se trompe : −5 points. Les autres peuvent buzzer.';
+  H.note = (p ? p.name : '?') + ' se trompe : −' + BZ_KO + ' points. Les autres peuvent répondre.';
   H.players.forEach(q => send(q.conn, { t: 'buzzOpen', lock: id }));
   if (H.wrong.size >= alive()) { H.note = 'Personne n’a trouvé…'; reveal(); return; }
   renderHost();
@@ -573,7 +576,7 @@ function renderLobby(app){
         <label>Questions<select data-set="nq">${[5, 10, 15, 20].map(v => opt(v, SET.nq, v)).join('')}</select></label>
         <label>Temps par question<select data-set="qtime">${[10, 20, 30, 45].map(v => opt(v, SET.qtime, v + ' s')).join('')}</select></label>
         <label>Couleur<select data-set="accent">${Object.keys(ACCENTS).map(k => opt(k, SET.accent, k)).join('')}</select></label>
-        <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Buzzer')}${opt('mix', SET.mode, 'Mixte : une question sur deux en buzzer')}</select></label>
+        <label>Mode des questions<select data-set="mode">${opt('all', SET.mode, 'Tous répondent')}${opt('buzz', SET.mode, 'Premier qui répond (bonus / malus)')}${opt('mix', SET.mode, 'Mixte : une question sur deux en « premier qui répond »')}</select></label>
         <label>Part « La Team »<select data-set="nous">${[0, 25, 50, 75, 100].map(v => opt(v, SET.nous, v + ' %')).join('')}</select></label>
       </div>
     </div>
@@ -629,7 +632,7 @@ function renderGame(app){
   const bzCtl = H.buzzMode && !reveal_
     ? (bzW
       ? `<p class="note" style="font-size:18px">🔔 ${esc(bzW.name)} répond : clique la bonne réponse ici, ou sur son téléphone</p>`
-      : '<p class="note">🔔 Mode buzzer : le premier qui buzze répond (buzz sur les téléphones)</p>')
+      : '<p class="note">⚡ Premier qui répond : les joueurs cliquent sur leur téléphone, le premier qui répond est jugé</p>')
     : '';
   const mainBtn = reveal_
     ? `<button class="big" data-act="next">${last ? 'Résultats finaux 🏆' : 'Question suivante ▸'}</button>`
@@ -754,7 +757,7 @@ function phoneAct(a, d){
   else if (a === 'bouStop' && P.phase === 'bouchon') bouStop();
   else if (a === 'tap' && P.phase === 'race' && P.race) { P.race.n++; const el = $('#rn'); if (el) el.textContent = P.race.n; }
   else if (a === 'buzz' && P.phase === 'q' && P.buzz && P.bstate === 'open') { P.bstate = 'sent'; P.conn.send({ t: 'buzz' }); phoneRender(); }
-  else if (a === 'bzAns' && P.phase === 'q' && P.buzz && P.bstate === 'mine') { P.bstate = 'sent'; P.conn.send({ t: 'bzAns', k: Number(d.k) }); phoneRender(); }
+  else if (a === 'bzAns' && P.phase === 'q' && P.buzz && P.bstate === 'open') { P.bstate = 'sent'; P.conn.send({ t: 'bzAns', k: Number(d.k) }); phoneRender(); }
   else if (a === 'ggOk') { $('#gg').classList.remove('on'); }
   else if (a === 'retry') { P.phase = 'join'; P.prefill = P.prefill || ''; phoneRender(); }
 }
@@ -769,19 +772,19 @@ function phoneRender(){
       <button class="big" data-pa="join" style="width:100%">Rejoindre ▸</button>
       <div class="note">${esc(P.err)}</div></div>`;
   }
-  else if (P.phase === 'warn') app.innerHTML = `<div class="ph card" style="text-align:center;border:3px solid #ef4444"><div class="kicker" style="color:#ef4444">⚠️ Attention</div><div class="big-msg">La prochaine question est en BUZZER</div><p>Le premier qui buzze répond. +10 si c’est bon, −5 si c’est faux.</p></div>`;
+  else if (P.phase === 'warn') app.innerHTML = `<div class="ph card" style="text-align:center;border:3px solid #ef4444"><div class="kicker" style="color:#ef4444">⚠️ Attention</div><div class="big-msg">La prochaine question : PREMIER QUI RÉPOND</div><p>Le premier qui répond est jugé. +${BZ_OK} si c’est bon, −${BZ_KO} si c’est faux.</p></div>`;
   else if (P.phase === 'connecting') app.innerHTML = '<div class="ph card"><p>Connexion à la salle…</p></div>';
   else if (P.phase === 'error' || P.phase === 'lost') app.innerHTML = `<div class="ph card"><div class="big-msg">Déconnecté</div><p>${esc(P.err || 'La connexion avec l’écran a été coupée.')}</p><button class="big" onclick="location.reload()">Réessayer</button></div>`;
   else if (P.phase === 'wait') app.innerHTML = `<div class="ph card"><div class="kicker">Connecté</div><div class="big-msg">Bienvenue ${esc(P.name)} 👋</div><p>Attends que l’animateur lance la partie. Garde le téléphone allumé.</p></div>`;
   else if (P.phase === 'q' && P.buzz) {
     const q = P.q, st = P.bstate, c = TH(q.th).c;
     let body;
-    if (st === 'mine') body = `<div class="big-msg" style="font-size:22px">🔔 C’est à toi ! Choisis la réponse :</div><div class="pbtns">${q.o.map((o, k) => `<button class="pb" style="background:${COLORS[k]}" data-pa="bzAns" data-k="${k}"><span style="font-size:26px">${SHAPES[k]}</span><span>${LET[k]}. ${esc(o)}</span></button>`).join('')}</div>`;
+    if (st === 'open') body = `<div class="big-msg" style="font-size:20px">⚡ Réponds vite : le premier qui répond est jugé !</div><div class="pbtns">${q.o.map((o, k) => `<button class="pb" style="background:${COLORS[k]}" data-pa="bzAns" data-k="${k}"><span style="font-size:26px">${SHAPES[k]}</span><span>${LET[k]}. ${esc(o)}</span></button>`).join('')}</div>`;
     else {
-      const msg = st === 'other' ? esc(P.bname) + ' a buzzé…' : st === 'locked' ? 'Tu t’es trompé, attends la suite.' : st === 'sent' ? 'Envoyé…' : 'Le premier qui buzze répond !';
-      body = `<div class="big-msg" style="font-size:22px">${msg}</div><button class="big" style="width:100%;height:40vh;font-size:40px;border-radius:24px;background:${st === 'open' ? 'var(--ko)' : '#555'};color:#fff" data-pa="buzz" ${st === 'open' ? '' : 'disabled'}>🔔 BUZZ</button>`;
+      const msg = st === 'locked' ? 'Tu t’es trompé : tu ne peux plus répondre à cette question.' : 'Réponse envoyée…';
+      body = `<div class="big-msg" style="font-size:22px">${msg}</div>`;
     }
-    app.innerHTML = `<div class="ph" style="text-align:center"><div class="tbanner" style="background:${c}">${TH(q.th).label}</div><div class="kicker">🔔 Mode buzzer · question ${q.n} / ${q.total}</div><div class="phq">${esc(q.q)}</div>${body}</div>`;
+    app.innerHTML = `<div class="ph" style="text-align:center"><div class="tbanner" style="background:${c}">${TH(q.th).label}</div><div class="kicker">⚡ Premier qui répond · question ${q.n} / ${q.total}</div><div class="phq">${esc(q.q)}</div>${body}</div>`;
   }
   else if (P.phase === 'q') {
     const q = P.q;
