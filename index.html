@@ -6,10 +6,11 @@
 <title>Le Grand Défi — Quiz en direct</title>
 <meta name="description" content="Quiz interactif en direct : l'écran affiche les questions, chacun répond sur son téléphone, les points et les gages arrivent en temps réel.">
 <meta name="theme-color" content="#0b1020">
+<meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU" crossorigin="anonymous"></script>
 <script src="questions.js"></script>
 <style>
 :root{--ink:#0b1020;--card:#151b30;--gold:#e8c46a;--text:#f4ead2;--mute:#9aa3bd;--ok:#22c55e;--ko:#e5484d}
@@ -74,6 +75,16 @@ p{color:var(--mute);line-height:1.5}
 .qo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .qlist{padding:0;margin:14px 0 0;list-style:none}
 .qlist li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.goal{position:relative;height:280px;max-width:640px;margin:18px auto 34px;border:6px solid #fff;border-bottom:none;border-radius:10px 10px 0 0;background:repeating-linear-gradient(0deg,transparent 0 22px,rgba(255,255,255,.08) 22px 23px),repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,255,255,.08) 22px 23px)}
+.goal .zone{position:absolute;top:0;bottom:0;width:33.34%}
+.z0{left:0}.z1{left:33.33%}.z2{left:66.66%}
+.keeper{position:absolute;bottom:12px;width:33.34%;text-align:center;font-size:clamp(40px,7vw,72px);transition:left .35s ease}
+.k0{left:0}.k1{left:33.33%}.k2{left:66.66%}
+.ball{position:absolute;font-size:clamp(30px,5vw,46px);transition:all .4s ease;animation:pop .4s ease}
+.b0{left:8%;top:18px}.b1{left:44%;top:58px}.b2{left:76%;top:18px}.b3{left:44%;top:6px;font-size:clamp(40px,6vw,58px)}
+.zl{position:absolute;bottom:-26px;width:33%;text-align:center;font-size:14px;color:var(--mute)}
+.zl0{left:0}.zl1{left:33%}.zl2{left:66%}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 </style>
 </head>
 <body>
@@ -96,6 +107,7 @@ const PREFIX = 'rdr-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const COLORS = ['#e5484d', '#3b82f6', '#d89b00', '#16a34a'];
 const SHAPES = ['▲', '◆', '●', '■'];
 const LET = ['A', 'B', 'C', 'D'];
+const PEN_COL = ['#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899'];
 const GAGES = [
   'Parle avec un accent italien pendant les deux prochains tours de table.',
   'Fais un compliment sincère à chacun des autres joueurs.',
@@ -181,9 +193,13 @@ function hostMsg(c, m){
     renderHost();
   } else if (m.t === 'a') {
     if (H.phase !== 'q' || !H.players.has(c.peer) || H.ans.has(c.peer)) return;
-    H.ans.set(c.peer, { k: Number(m.k), ms: Date.now() - H.start });
+    const k = Number(m.k);
+    if (!Number.isInteger(k) || k < 0 || k > 3) return;
+    H.ans.set(c.peer, { k, ms: Date.now() - H.start });
     renderHost();
     if (H.ans.size >= H.players.size) reveal();
+  } else if (m.t === 'shoot') {
+    penShoot(c.peer, Number(m.z));
   } else if (m.t === 'joker') {
     if (H.phase !== 'q' || !H.players.has(c.peer) || H.ans.has(c.peer) || H.jokerUsed.has(c.peer)) return;
     H.jokerUsed.add(c.peer);
@@ -194,6 +210,86 @@ function hostMsg(c, m){
     H.note = `${H.players.get(c.peer).name} utilise le joker 50/50 (points divisés par deux)`;
     renderHost();
   }
+}
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const ZONES = ['⬅️ Gauche', '⬇️ Centre', '➡️ Droite', '🎩 Panenka (tir doux)'];
+const DIRS = ['à gauche', 'au centre', 'à droite'];
+const PEN_EACH = 3;
+const GOAL_TXT = ['Dans le filet ! Le gardien a regardé passer le ballon.', 'C’est dedans ! Le gardien ne savait pas où aller.', 'But ! Une frappe comme on en voit au Parc des Princes.'];
+const SAVE_TXT = ['Arrêt ! Le gardien a deviné ton coin… il lit dans les pensées 🧠', 'Les gants sont sortis ! Le ballon finit dans les mains du gardien 🧤', 'Arrêt à bout portant. Le gardien va pouvoir se la raconter au réveillon.'];
+const PAN_GOAL = ['PANENKA réussie ! Le gardien s’est jeté, et la balle est entrée tranquillement au milieu. Sang-froid de champion !'];
+const PAN_SAVE = ['Panenka ratée : le gardien est resté debout et a attrapé le ballon sans bouger 😂'];
+const SKIP_TXT = ['Le tir ne part pas. Raté, et tout le monde le sait 😅'];
+H.pen = null;
+function startPen(){
+  if (H.players.size < 1) { H.note = 'Il faut au moins un joueur connecté.'; renderHost(); return; }
+  clearInterval(H.timer);
+  const ids = shuffle([...H.players.keys()]);
+  const order = [];
+  for (let r = 0; r < PEN_EACH; r++) order.push(...ids);
+  H.pen = { order, i: 0, shot: null };
+  H.players.forEach(p => { p.score = 0; p.last = 0; });
+  H.phase = 'pen'; H.note = '';
+  penAim();
+}
+function penAim(){
+  const id = H.pen.order[H.pen.i];
+  H.pen.shot = null;
+  const sh = H.players.get(id);
+  const n = H.pen.order.slice(0, H.pen.i + 1).filter(x => x === id).length;
+  H.players.forEach(p => send(p.conn, { t: 'penAim', shooter: p.id === id, name: sh ? sh.name : '?', n, total: PEN_EACH, zones: ZONES }));
+  renderHost();
+}
+function penShoot(id, z){
+  if (H.phase !== 'pen' || !H.pen || H.pen.shot || H.pen.order[H.pen.i] !== id || !Number.isInteger(z) || z < 0 || z > 3) return;
+  const p = H.players.get(id);
+  const g = Math.floor(Math.random() * 3);
+  const pan = z === 3;
+  const goal = pan ? g !== 1 : z === g;
+  if (goal) p.score += pan ? 2 : 1;
+  const txt = goal ? (pan ? pick(PAN_GOAL) : pick(GOAL_TXT)) : (pan ? pick(PAN_SAVE) : pick(SAVE_TXT));
+  H.pen.shot = { z, g, goal, pan, txt, name: p.name };
+  H.players.forEach(q => send(q.conn, { t: 'penRes', goal, pan, z, g, txt, name: p.name }));
+  renderHost();
+}
+function penSkip(){
+  if (H.phase !== 'pen' || !H.pen || H.pen.shot) return;
+  const id = H.pen.order[H.pen.i], p = H.players.get(id);
+  H.pen.shot = { z: -1, g: -1, goal: false, pan: false, txt: pick(SKIP_TXT), name: p ? p.name : '?' };
+  H.players.forEach(q => send(q.conn, { t: 'penRes', goal: false, pan: false, z: -1, g: -1, txt: H.pen.shot.txt, name: H.pen.shot.name }));
+  renderHost();
+}
+function penNext(){
+  if (!H.pen) return;
+  H.pen.i++;
+  if (H.pen.i >= H.pen.order.length) return finish();
+  penAim();
+}
+function renderPen(app){
+  const PP = H.pen, id = PP.order[PP.i], sh = H.players.get(id), s = PP.shot;
+  const n = PP.order.slice(0, PP.i + 1).filter(x => x === id).length;
+  const g = s && s.g >= 0 ? s.g : 1;
+  const ball = s && s.z >= 0 ? `<div class="ball b${s.z}">⚽</div>` : '';
+  const msg = s
+    ? `<div class="big-msg" style="color:${s.goal ? 'var(--ok)' : 'var(--ko)'}">${s.goal ? (s.pan ? 'PANENKA ! +2 points' : 'BUT ! +1 point') : (s.z < 0 ? 'Pas de tir' : 'ARRÊT !')}</div>
+       <p class="fact">${esc(s.txt)}</p>
+       <p class="note">${s.z < 0 ? '' : `${esc(s.name)} a tiré ${s.pan ? 'en Panenka' : esc(ZONES[s.z])} · le gardien a plongé ${DIRS[g]}`}</p>`
+    : `<p class="fact">${sh ? esc(sh.name) + ' choisit son coin sur son téléphone…' : 'Le joueur n’est plus connecté : passe ce tir.'}</p>`;
+  app.innerHTML = `<div class="card" style="max-width:1000px;margin:0 auto">
+    <div class="kicker">⚽ Tirs au but · tir ${PP.i + 1} / ${PP.order.length} · ${sh ? esc(sh.name) : ''} (${n}/${PEN_EACH})</div>
+    <div class="goal">
+      <div class="zone z0"></div><div class="zone z1"></div><div class="zone z2"></div>
+      <div class="keeper k${g}">🧤</div>${ball}
+      <div class="zl zl0">Gauche</div><div class="zl zl1">Centre</div><div class="zl zl2">Droite</div>
+    </div>
+    ${msg}
+    <p class="note" style="margin-top:22px">Règle : le gardien plonge au hasard. <b>Même coin = arrêt. Coin différent = but.</b> Panenka (tir doux au milieu) : but si le gardien ne reste pas au centre, 2 points.</p>
+    <div class="ctrl row">${s
+      ? `<button class="big" data-act="penNext">${PP.i + 1 >= PP.order.length ? 'Résultats 🏆' : 'Tir suivant ▸'}</button>`
+      : `<button class="chip ghost" data-act="penSkip">Passer ce tir (raté)</button>`}
+      <button class="chip ghost" data-act="stop">Arrêter</button></div>
+    <div class="ctrl"><div class="kicker">🎲 Gage pour un raté</div><div class="row" style="margin-top:8px">${[...H.players.values()].map(p => `<button class="chip" data-act="gage" data-id="${esc(p.id)}">🎲 ${esc(p.name)}</button>`).join('')}</div></div>
+    <div class="note">${esc(H.note)}</div></div>`;
 }
 function startTimer(){
   clearInterval(H.timer);
@@ -263,6 +359,9 @@ function hostAct(a, d){
     case 'next': nextQ(); break;
     case 'gage': sendGage(d.id); break;
     case 'gageRand': { const ids = [...H.players.keys()]; if (ids.length) sendGage(ids[Math.floor(Math.random() * ids.length)]); break; }
+    case 'startPen': startPen(); break;
+    case 'penNext': penNext(); break;
+    case 'penSkip': penSkip(); break;
     case 'addQ': addCustom(); break;
     case 'delQ': delCustom(+d.i); break;
     case 'stop': clearInterval(H.timer); H.phase = 'lobby'; H.note = ''; bcast({ t: 'wait' }); renderHost(); break;
@@ -274,6 +373,7 @@ function renderHost(){
   if (!H.code) { app.innerHTML = '<p>Création de la salle…</p>'; return; }
   if (H.phase === 'lobby') return renderLobby(app);
   if (H.phase === 'end') return renderEnd(app);
+  if (H.phase === 'pen') return renderPen(app);
   renderGame(app);
 }
 function renderLobby(app){
@@ -285,7 +385,7 @@ function renderLobby(app){
       <div class="code">${H.code}</div>
       <p>Scannez le QR code, ou allez sur le site, cliquez « Je rejoins » et tapez le code.</p>
       <div id="qr"></div>
-      <div class="ctrl row"><button class="big" data-act="start">▶ Lancer (${N_Q} questions)</button><button class="chip ghost" data-act="goLand">← Accueil</button></div>
+      <div class="ctrl row"><button class="big" data-act="start">▶ Lancer (${N_Q} questions)</button><button class="chip" data-act="startPen">⚽ Tirs au but (3 tirs chacun)</button><button class="chip ghost" data-act="goLand">← Accueil</button></div>
       <div class="note">${esc(H.note)}</div>
     </div>
     <div class="plist"><div class="kicker">Joueurs connectés (${list.length})</div>
@@ -400,6 +500,8 @@ function phoneMsg(m){
     case 'r': P.phase = 'r'; P.result = m; break;
     case 'wait': P.phase = 'wait'; P.result = null; break;
     case 'gage': $('#ggt').textContent = m.text; $('#gg').classList.add('on'); break;
+    case 'penAim': P.pen = m; P.phase = m.shooter ? 'penaim' : 'penwait'; break;
+    case 'penRes': P.pen = Object.assign({}, P.pen || {}, m); P.phase = 'penres'; break;
     case 'end': P.phase = 'end'; P.rank = m.rank; break;
   }
   phoneRender();
@@ -413,6 +515,7 @@ function phoneAct(a, d){
   }
   else if (a === 'ans' && P.phase === 'q' && P.sent < 0) { P.sent = Number(d.k); P.conn.send({ t: 'a', k: P.sent }); P.phase = 'sent'; phoneRender(); }
   else if (a === 'joker' && P.phase === 'q' && P.sent < 0 && !P.jokerUsed) { P.jokerUsed = true; P.conn.send({ t: 'joker' }); phoneRender(); }
+  else if (a === 'shoot' && P.phase === 'penaim') { P.conn.send({ t: 'shoot', z: Number(d.z) }); P.phase = 'penwait'; P.pen = Object.assign({}, P.pen, { mine: Number(d.z) }); phoneRender(); }
   else if (a === 'ggOk') { $('#gg').classList.remove('on'); }
   else if (a === 'retry') { P.phase = 'join'; P.prefill = P.prefill || ''; phoneRender(); }
 }
@@ -444,6 +547,19 @@ function phoneRender(){
   }
   else if (P.phase === 'end') {
     app.innerHTML = `<div class="ph card"><div class="kicker">Fin de partie</div><h1>🏆 Classement</h1><ol style="list-style:none;padding:0">${P.rank.map(p => `<li style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:20px"><span>${p.place}. ${esc(p.name)}</span><b style="color:var(--gold)">${p.score}</b></li>`).join('')}</ol></div>`;
+  }
+  else if (P.phase === 'penaim') {
+    const z = P.pen.zones || [];
+    app.innerHTML = `<div class="ph"><div class="kicker">⚽ Tirs au but · tir ${P.pen.n} / ${P.pen.total}</div>
+      <div class="phq">C’est ton tir !</div>
+      <p>Choisis ton coin. Le gardien plonge au hasard.<br><b>Même coin = arrêt. Coin différent = but.</b><br>🎩 Panenka (tir doux au milieu) : but si le gardien ne reste pas au centre, 2 points.</p>
+      <div class="pbtns">${z.map((l, k) => { const parts = l.split(' '); return `<button class="pb" style="background:${PEN_COL[k]}" data-pa="shoot" data-z="${k}"><span style="font-size:28px">${parts[0]}</span><span>${esc(parts.slice(1).join(' '))}</span></button>`; }).join('')}</div></div>`;
+  }
+  else if (P.phase === 'penwait') app.innerHTML = `<div class="ph card" style="text-align:center"><div class="kicker">⚽ Tirs au but</div><div class="big-msg">${esc(P.pen.name || '')} tire…</div><p>Regarde l’écran : le gardien attend.</p></div>`;
+  else if (P.phase === 'penres') {
+    const r = P.pen;
+    const head = r.z < 0 ? 'Pas de tir' : (r.goal ? (r.pan ? 'PANENKA ! +2' : 'BUT ! +1') : 'ARRÊT !');
+    app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg" style="color:${r.goal ? 'var(--ok)' : 'var(--ko)'}">${head}</div><p>${esc(r.txt)}</p>${r.z < 0 ? '' : `<p>Le gardien a plongé ${DIRS[r.g]}.</p>`}<p class="note">Attends le prochain tir sur l’écran.</p></div>`;
   }
   else app.innerHTML = '<div class="ph card"><p>En attente de l’écran…</p></div>';
 }
