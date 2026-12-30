@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Le Grand Défi — Quiz en direct</title>
+<meta name="description" content="Quiz interactif en direct : l'écran affiche les questions, chacun répond sur son téléphone, les points et les gages arrivent en temps réel.">
+<meta name="theme-color" content="#0b1020">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="questions.js"></script>
+<style>
+:root{--ink:#0b1020;--card:#151b30;--gold:#e8c46a;--text:#f4ead2;--mute:#9aa3bd;--ok:#22c55e;--ko:#e5484d}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at 20% 0%,#1d2545,var(--ink) 60%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border:0;color:inherit}
+.app{min-height:100vh;padding:clamp(12px,3vw,32px)}
+.kicker{font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+h1{font-size:clamp(28px,5vw,56px);margin:6px 0 8px;line-height:1.1}
+h2{font-size:clamp(22px,3.6vw,40px);line-height:1.25;margin:10px 0 18px}
+p{color:var(--mute);line-height:1.5}
+.big{padding:16px 22px;border-radius:14px;background:var(--gold);color:#1a1404;font-weight:700;font-size:clamp(16px,2.2vw,22px)}
+.big.ghost,.chip.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,255,255,.25)}
+.chip{padding:9px 14px;border-radius:999px;background:rgba(255,255,255,.08);font-size:15px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:clamp(16px,2.5vw,28px)}
+.land{max-width:620px;margin:8vh auto;text-align:center}
+.land .row{justify-content:center;margin-top:24px}
+/* écran (TV) */
+.tv{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);gap:20px;min-height:calc(100vh - 80px)}
+.bar{height:12px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ko),var(--gold));border-radius:99px;transition:width .1s linear}
+.tnum{font-size:44px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+.o{padding:clamp(14px,2.4vw,26px);border-radius:16px;font-size:clamp(18px,2.6vw,30px);font-weight:700;color:#fff;display:flex;justify-content:space-between;gap:12px;align-items:center;transition:opacity .3s}
+.o small{font-size:16px;font-weight:600;opacity:.9;white-space:nowrap}
+.o.dim{opacity:.35}
+.o.ok{outline:4px solid #fff;box-shadow:0 0 0 6px rgba(34,197,94,.45)}
+.fact{margin-top:16px;color:var(--text);font-size:clamp(16px,1.8vw,20px)}
+.ctrl{margin-top:18px}
+.note{margin-top:14px;color:var(--gold);min-height:1.4em}
+.board ol{list-style:none;padding:0;margin:12px 0 0}
+.board li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:20px}
+.board li b{font-variant-numeric:tabular-nums;color:var(--gold)}
+.code{font-size:clamp(56px,11vw,120px);font-weight:800;letter-spacing:.2em;color:var(--gold);font-variant-numeric:tabular-nums}
+#qr{background:#fff;padding:10px;border-radius:12px;display:inline-block;margin-top:14px}
+#qr img,#qr canvas{display:block}
+.lobby{display:grid;grid-template-columns:auto minmax(0,1fr);gap:30px;align-items:start}
+.plist{min-height:200px}
+.plist .p{font-size:clamp(20px,2.6vw,30px);padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.podium{display:flex;gap:16px;align-items:flex-end;justify-content:center;margin:20px 0}
+.podium div{background:var(--card);border-radius:16px;padding:18px;text-align:center;min-width:150px}
+.podium .r1{padding-top:50px;border:2px solid var(--gold)}
+/* téléphone */
+.ph{max-width:520px;margin:0 auto}
+.ph input{width:100%;padding:16px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:#0e1426;color:var(--text);font-size:22px;margin:8px 0 14px}
+.phq{font-size:clamp(20px,5vw,28px);font-weight:700;line-height:1.3;margin:10px 0 18px}
+.pbtns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pb{min-height:120px;border-radius:18px;color:#fff;font-size:clamp(17px,4.2vw,22px);font-weight:700;padding:14px;text-align:left;display:flex;flex-direction:column;justify-content:space-between}
+.pb:disabled{opacity:.25}
+.pb.ok{outline:4px solid #fff}
+.big-msg{font-size:clamp(26px,7vw,40px);font-weight:800;margin:14px 0}
+#gg{position:fixed;inset:0;background:rgba(6,9,20,.9);display:none;place-items:center;padding:20px;z-index:9}
+#gg.on{display:grid}
+#gg .card{max-width:480px;text-align:center}
+#gg .t{font-size:clamp(20px,5vw,30px);font-weight:700;line-height:1.35;margin:16px 0 22px}
+@media (max-width:760px){.tv{grid-template-columns:1fr}.lobby{grid-template-columns:1fr}.opts{grid-template-columns:1fr}.tnum{font-size:34px}}
+.set label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.set input,.set select{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0e1426;color:var(--text);font:inherit;min-width:0}
+.qform{display:grid;gap:10px;margin-top:12px}
+.qform input{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0e1426;color:var(--text);font:inherit}
+.qo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qlist{padding:0;margin:14px 0 0;list-style:none}
+.qlist li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+</style>
+</head>
+<body>
+<div class="app" id="app"><p>Chargement…</p></div>
+<div id="cdtop" style="position:fixed;top:10px;right:14px;font-size:14px;color:var(--gold);font-variant-numeric:tabular-nums;z-index:5"></div>
+<div id="gg" role="dialog" aria-modal="true"><div class="card"><div class="kicker">🎲 Ton gage</div><div class="t" id="ggt"></div><button class="big" data-pa="ggOk">Fait ✅</button></div></div>
+<script>
+/* ===== utilitaires ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+let N_Q = 10, QTIME = 20;
+const ACCENTS = { or: "#e8c46a", rose: "#f0a3b8", menthe: "#7fe0b4", bleu: "#8ab4ff" };
+let SET = Object.assign({ title: "Le Grand Défi", nq: 10, qtime: 20, accent: "or" }, (() => { try { return JSON.parse(localStorage.getItem("rdr-settings") || "{}"); } catch (e) { return {}; } })());
+function saveSet(){ try { localStorage.setItem("rdr-settings", JSON.stringify(SET)); } catch (e) {} applySet(); }
+function applySet(){ N_Q = +SET.nq || 10; QTIME = +SET.qtime || 20; document.documentElement.style.setProperty("--gold", ACCENTS[SET.accent] || ACCENTS.or); document.title = SET.title + " — Quiz en direct"; }
+function customQ(){ try { return JSON.parse(localStorage.getItem("rdr-custom") || "[]"); } catch (e) { return []; } }
+function POOL(){ return window.QUESTIONS.concat(customQ()); }
+const PREFIX = 'rdr-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const COLORS = ['#e5484d', '#3b82f6', '#d89b00', '#16a34a'];
+const SHAPES = ['▲', '◆', '●', '■'];
+const LET = ['A', 'B', 'C', 'D'];
+const GAGES = [
+  'Parle avec un accent italien pendant les deux prochains tours de table.',
+  'Fais un compliment sincère à chacun des autres joueurs.',
+  'Sers le prochain plat en silence, la serviette sur le bras.',
+  'Imite un animal au choix : les autres ont 30 secondes pour deviner lequel.',
+  'Pendant 5 minutes, ne dis plus les mots « oui » ni « non ».',
+  'Fais 10 abdos tout de suite, en comptant à voix haute.',
+  'Débarrasse la prochaine assiette en marchant à reculons.',
+  'Dis « Buon anno ! » dans trois langues différentes, sans rire.',
+  'Lance une ola : toute la table doit se lever et suivre.',
+  'Fais l’annonce officielle du réveillon, comme un présentateur de JT.',
+  'Commente tes trois derniers gestes comme un commentateur de foot.',
+  'Refais la pose « bullet time » de Matrix pendant 5 secondes.',
+  'Chante le refrain de « My Heart Will Go On » pendant 15 secondes.',
+  'Jusqu’au prochain plat, dis « merci » à chaque personne qui passe, avec l’accent napolitain.',
+  'Choisis la prochaine chanson et danse dessus jusqu’à la fin du refrain.',
+  'Cite trois villes des Cinque Terre ou de Ligurie en moins de 10 secondes.',
+  'Fais le bruit du bouchon de champagne : « POP ! », à voix haute, sans champagne.',
+  'Raconte ta meilleure anecdote de voyage en 20 secondes, chrono lancé.'
+];
+
+/* ===== compte à rebours de minuit ===== */
+function cdTick(){
+  const el = $('#cdtop'); if (!el) return;
+  const ms = new Date(new Date().getFullYear() + 1, 0, 1) - Date.now();
+  if (ms <= 0) { el.textContent = 'Bonne année 🥂'; return; }
+  const s = Math.floor(ms / 1000);
+  const pad = n => String(n).padStart(2, '0');
+  el.textContent = `Minuit dans ${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+setInterval(cdTick, 1000); cdTick();
+
+/* ===== routage ===== */
+function route(){
+  const h = location.hash;
+  if (h.startsWith('#host')) { if (!H.peer) hostStart(); else renderHost(); }
+  else if (h.startsWith('#join')) {
+    const code = decodeURIComponent(h.slice(6)).replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4);
+    if (code && P.phase === 'join') P.prefill = code;
+    phoneRender();
+  }
+  else renderLanding();
+}
+addEventListener('hashchange', route);
+function renderLanding(){
+  $('#app').innerHTML = `<div class="land card"><div class="kicker">Le Grand Défi</div><h1>${esc(SET.title)}</h1>
+    <p>Projetez l’écran sur la TV. Chacun répond sur son téléphone, les points et les gages arrivent en direct.</p>
+    <div class="row"><button class="big" data-act="goHost">📺 Je suis l’écran</button><button class="big ghost" data-act="goJoin">📱 Je rejoins</button></div></div>`;
+}
+
+/* ===== ÉCRAN (hôte) ===== */
+const H = { code: '', peer: null, phase: 'lobby', players: new Map(), qs: [], qi: -1, ans: new Map(), jok: new Map(), jokerUsed: new Set(), start: 0, timer: null, gages: shuffle(GAGES), gi: 0, note: '' };
+function curQ(){ return POOL()[H.qs[H.qi]]; }
+function send(c, m){ if (c && c.open) c.send(m); }
+function bcast(m){ H.players.forEach(p => send(p.conn, m)); }
+
+function hostStart(){
+  const make = () => {
+    H.code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+    const p = new Peer(PREFIX + H.code);
+    H.peer = p;
+    p.on('open', () => renderHost());
+    p.on('connection', hostConn);
+    p.on('error', e => {
+      if (e.type === 'unavailable-id') { p.destroy(); H.peer = null; make(); }
+      else { H.note = 'Erreur réseau : ' + e.type; renderHost(); }
+    });
+  };
+  make();
+  renderHost();
+}
+function hostConn(c){
+  c.on('data', m => hostMsg(c, m));
+  c.on('close', () => { H.players.delete(c.peer); if (H.phase === 'lobby' || H.phase === 'end') renderHost(); else renderHost(); });
+}
+function hostMsg(c, m){
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'join') {
+    const name = String(m.name || '').trim().slice(0, 16) || 'Joueur';
+    H.players.set(c.peer, { id: c.peer, name, conn: c, score: 0, last: 0 });
+    send(c, { t: 'welcome', name });
+    H.note = `${name} a rejoint la partie`;
+    renderHost();
+  } else if (m.t === 'a') {
+    if (H.phase !== 'q' || !H.players.has(c.peer) || H.ans.has(c.peer)) return;
+    H.ans.set(c.peer, { k: Number(m.k), ms: Date.now() - H.start });
+    renderHost();
+    if (H.ans.size >= H.players.size) reveal();
+  } else if (m.t === 'joker') {
+    if (H.phase !== 'q' || !H.players.has(c.peer) || H.ans.has(c.peer) || H.jokerUsed.has(c.peer)) return;
+    H.jokerUsed.add(c.peer);
+    const Q = curQ();
+    const ks = shuffle([0, 1, 2, 3].filter(k => k !== Q.a)).slice(0, 2);
+    H.jok.set(c.peer, ks);
+    send(c, { t: 'elim', ks });
+    H.note = `${H.players.get(c.peer).name} utilise le joker 50/50 (points divisés par deux)`;
+    renderHost();
+  }
+}
+function startTimer(){
+  clearInterval(H.timer);
+  H.timer = setInterval(() => {
+    const left = QTIME * 1000 - (Date.now() - H.start);
+    const bar = $('#tbar'); if (bar) bar.style.width = Math.max(0, left / (QTIME * 1000)) * 100 + '%';
+    const num = $('#tnum'); if (num) num.textContent = Math.max(0, Math.ceil(left / 1000));
+    if (left <= 0 && H.phase === 'q') reveal();
+  }, 100);
+}
+function startGame(){
+  if (H.players.size < 1) { H.note = 'Il faut au moins un joueur connecté.'; renderHost(); return; }
+  H.qs = shuffle(POOL().map((_, i) => i)).slice(0, N_Q);
+  H.qi = -1; H.jokerUsed = new Set(); H.note = '';
+  H.players.forEach(p => { p.score = 0; p.last = 0; });
+  nextQ();
+}
+function nextQ(){
+  H.qi++;
+  if (H.qi >= H.qs.length) return finish();
+  H.phase = 'q'; H.ans = new Map(); H.jok = new Map(); H.start = Date.now(); H.note = '';
+  const Q = curQ();
+  H.players.forEach(p => { p.last = 0; send(p.conn, { t: 'q', n: H.qi + 1, total: H.qs.length, q: Q.q, o: Q.o }); });
+  startTimer();
+  renderHost();
+}
+function reveal(){
+  if (H.phase !== 'q') return;
+  clearInterval(H.timer);
+  H.phase = 'r';
+  const Q = curQ();
+  H.players.forEach(p => {
+    const a = H.ans.get(p.id);
+    const ok = !!a && a.k === Q.a;
+    let pts = 0;
+    if (ok) {
+      pts = Math.round(500 + 500 * Math.max(0, 1 - a.ms / (QTIME * 1000)));
+      if (H.jok.has(p.id)) pts = Math.round(pts / 2);
+    }
+    p.last = pts; p.score += pts;
+    send(p.conn, { t: 'r', ok, pts, score: p.score, correct: Q.a, mine: a ? a.k : -1, fact: Q.f });
+  });
+  renderHost();
+}
+function finish(){
+  clearInterval(H.timer);
+  H.phase = 'end';
+  const rank = ranking();
+  bcast({ t: 'end', rank: rank.map((p, i) => ({ name: p.name, score: p.score, place: i + 1 })) });
+  renderHost();
+}
+function ranking(){ return [...H.players.values()].sort((a, b) => b.score - a.score); }
+function sendGage(id){
+  const p = H.players.get(id); if (!p) return;
+  const text = H.gages[H.gi++ % H.gages.length];
+  send(p.conn, { t: 'gage', text });
+  H.note = `Gage envoyé sur le téléphone de ${p.name}`;
+  renderHost();
+}
+function hostAct(a, d){
+  switch (a) {
+    case 'goHost': location.hash = 'host'; break;
+    case 'goJoin': location.hash = 'join'; break;
+    case 'goLand': location.hash = ''; break;
+    case 'start': startGame(); break;
+    case 'reveal': reveal(); break;
+    case 'next': nextQ(); break;
+    case 'gage': sendGage(d.id); break;
+    case 'gageRand': { const ids = [...H.players.keys()]; if (ids.length) sendGage(ids[Math.floor(Math.random() * ids.length)]); break; }
+    case 'addQ': addCustom(); break;
+    case 'delQ': delCustom(+d.i); break;
+    case 'stop': clearInterval(H.timer); H.phase = 'lobby'; H.note = ''; bcast({ t: 'wait' }); renderHost(); break;
+  }
+}
+function renderHost(){
+  if (!location.hash.startsWith('#host')) return;
+  const app = $('#app');
+  if (!H.code) { app.innerHTML = '<p>Création de la salle…</p>'; return; }
+  if (H.phase === 'lobby') return renderLobby(app);
+  if (H.phase === 'end') return renderEnd(app);
+  renderGame(app);
+}
+function renderLobby(app){
+  const list = [...H.players.values()];
+  const cq = customQ();
+  const opt = (v, cur, lab) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${lab}</option>`;
+  app.innerHTML = `<div class="lobby card"><div>
+      <div class="kicker">${esc(SET.title)} · rejoignez la partie</div>
+      <div class="code">${H.code}</div>
+      <p>Scannez le QR code, ou allez sur le site, cliquez « Je rejoins » et tapez le code.</p>
+      <div id="qr"></div>
+      <div class="ctrl row"><button class="big" data-act="start">▶ Lancer (${N_Q} questions)</button><button class="chip ghost" data-act="goLand">← Accueil</button></div>
+      <div class="note">${esc(H.note)}</div>
+    </div>
+    <div class="plist"><div class="kicker">Joueurs connectés (${list.length})</div>
+      ${list.map(p => `<div class="p">${esc(p.name)}</div>`).join('') || '<p>En attente des téléphones…</p>'}
+    </div></div>
+    <div class="card set" style="margin-top:20px">
+      <div class="kicker">Réglages de la soirée</div>
+      <div class="row" style="margin-top:12px">
+        <label>Titre<input data-set="title" value="${esc(SET.title)}" maxlength="40"></label>
+        <label>Questions<select data-set="nq">${[5, 10, 15, 20].map(v => opt(v, SET.nq, v)).join('')}</select></label>
+        <label>Temps par question<select data-set="qtime">${[10, 20, 30, 45].map(v => opt(v, SET.qtime, v + ' s')).join('')}</select></label>
+        <label>Couleur<select data-set="accent">${Object.keys(ACCENTS).map(k => opt(k, SET.accent, k)).join('')}</select></label>
+      </div>
+    </div>
+    <div class="card set" style="margin-top:20px">
+      <div class="kicker">Mes questions : ${cq.length} ajoutée${cq.length > 1 ? 's' : ''} · ${window.QUESTIONS.length} dans la banque</div>
+      <div class="qform">
+        <input id="cq" placeholder="Ta question" maxlength="200">
+        <div class="qo">${[0, 1, 2, 3].map(k => `<input id="co${k}" placeholder="${LET[k]}. réponse" maxlength="80">`).join('')}</div>
+        <div class="row"><label style="font-size:14px;color:var(--mute)">Bonne réponse <select id="ca">${[0, 1, 2, 3].map(k => `<option value="${k}">${LET[k]}</option>`).join('')}</select></label>
+        <input id="cf" placeholder="Fait insolite (facultatif)" maxlength="200" style="flex:1;min-width:200px"></div>
+        <div class="row"><button class="chip" data-act="addQ">+ Ajouter cette question</button><span class="note">${esc(H.qnote || '')}</span></div>
+      </div>
+      <ol class="qlist">${cq.map((q, i) => `<li><span>${esc(q.q)}</span><button class="chip ghost" data-act="delQ" data-i="${i}">Supprimer</button></li>`).join('')}</ol>
+    </div>`;
+  const qr = $('#qr');
+  if (qr && window.QRCode) new QRCode(qr, { text: location.href.split('#')[0] + '#join=' + H.code, width: 200, height: 200 });
+}
+function addCustom(){
+  const q = $('#cq').value.trim(), o = [0, 1, 2, 3].map(k => $('#co' + k).value.trim()), a = +$('#ca').value;
+  if (!q || o.some(x => !x)) { H.qnote = 'Remplis la question et les 4 réponses.'; renderHost(); return; }
+  const list = customQ();
+  list.push({ t: 'perso', q, o, a, f: $('#cf').value.trim() || 'Question de la soirée.' });
+  try { localStorage.setItem('rdr-custom', JSON.stringify(list)); H.qnote = 'Question ajoutée ✓'; } catch (e) { H.qnote = 'Impossible d’enregistrer sur cet appareil.'; }
+  renderHost();
+}
+function delCustom(i){
+  const list = customQ(); list.splice(i, 1);
+  try { localStorage.setItem('rdr-custom', JSON.stringify(list)); } catch (e) {}
+  H.qnote = 'Question supprimée'; renderHost();
+}
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.set;
+  if (!k) return;
+  SET[k] = e.target.value; saveSet(); renderHost();
+});
+function renderGame(app){
+  const Q = curQ(), n = H.qi + 1;
+  const counts = [0, 0, 0, 0];
+  H.ans.forEach(a => counts[a.k]++);
+  const reveal_ = H.phase === 'r';
+  const opts = Q.o.map((o, k) => `<div class="o${reveal_ ? (k === Q.a ? ' ok' : ' dim') : ''}" style="background:${COLORS[k]}">
+      <span>${SHAPES[k]} ${LET[k]}. ${esc(o)}</span><small>${counts[k]} rép.</small></div>`).join('');
+  const ranks = ranking().map((p, i) => `<li><span>${i + 1}. ${esc(p.name)}</span><b>${p.score}${reveal_ ? ` <small style="font-size:14px;color:var(--ok)">${p.last ? '+' + p.last : ''}</small>` : ''}</b></li>`).join('');
+  const gageBtns = [...H.players.values()].map(p => `<button class="chip" data-act="gage" data-id="${esc(p.id)}">🎲 ${esc(p.name)}</button>`).join('');
+  const last = H.qi + 1 >= H.qs.length;
+  const mainBtn = reveal_
+    ? `<button class="big" data-act="next">${last ? 'Résultats finaux 🏆' : 'Question suivante ▸'}</button>`
+    : `<button class="big" data-act="reveal">Révéler la réponse</button>`;
+  app.innerHTML = `<div class="tv">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><span class="kicker">Question ${n} / ${H.qs.length}</span>
+        ${reveal_ ? '' : `<span class="tnum" id="tnum">${QTIME}</span>`}</div>
+      ${reveal_ ? '' : '<div class="bar"><i id="tbar" style="width:100%"></i></div>'}
+      <h2>${esc(Q.q)}</h2>
+      <div class="opts">${opts}</div>
+      ${reveal_ ? `<p class="fact">💡 ${esc(Q.f)}</p>` : ''}
+      <div class="ctrl row">${mainBtn}<button class="chip ghost" data-act="stop">Arrêter</button></div>
+      <div class="ctrl"><div class="kicker">🎲 Envoyer un gage</div><div class="row" style="margin-top:8px">${gageBtns}<button class="chip" data-act="gageRand">🎲 Au hasard</button></div></div>
+      <div class="note">${esc(H.note)} · ${H.ans.size}/${H.players.size} ont répondu</div>
+    </div>
+    <aside class="card board"><div class="kicker">Classement</div><ol>${ranks}</ol></aside>
+  </div>`;
+}
+function renderEnd(app){
+  const rank = ranking();
+  const top = rank.slice(0, 3);
+  const medal = ['🥇', '🥈', '🥉'];
+  app.innerHTML = `<div class="card" style="max-width:900px;margin:0 auto;text-align:center">
+    <div class="kicker">Fin de la partie</div><h1>🏆 Résultats</h1>
+    <div class="podium">${top.map((p, i) => `<div class="${i === 0 ? 'r1' : ''}"><div style="font-size:40px">${medal[i]}</div><b style="font-size:22px">${esc(p.name)}</b><div style="color:var(--gold);font-size:28px;font-weight:800">${p.score}</div></div>`).join('')}</div>
+    <ol style="list-style:none;padding:0;text-align:left">${rank.map((p, i) => `<li class="board" style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:20px"><span>${i + 1}. ${esc(p.name)}</span><b style="color:var(--gold)">${p.score}</b></li>`).join('')}</ol>
+    <div class="row" style="justify-content:center;margin-top:20px"><button class="big" data-act="stop">Nouvelle partie</button></div>
+  </div>`;
+}
+
+/* ===== TÉLÉPHONE (manette) ===== */
+const P = { peer: null, conn: null, name: '', phase: 'join', prefill: '', q: null, elim: [], sent: -1, jokerUsed: false, result: null, rank: [], err: '' };
+function joinGame(code, name){
+  P.name = name; P.phase = 'connecting'; P.err = ''; phoneRender();
+  const peer = new Peer();
+  P.peer = peer;
+  peer.on('open', () => {
+    const c = peer.connect(PREFIX + code, { reliable: true });
+    P.conn = c;
+    c.on('open', () => c.send({ t: 'join', name }));
+    c.on('data', phoneMsg);
+    c.on('close', () => { P.phase = 'lost'; phoneRender(); });
+  });
+  peer.on('error', e => {
+    P.phase = 'error';
+    P.err = e.type === 'peer-unavailable' ? 'Aucune salle ne porte ce code. Vérifie le code sur l’écran.' : 'Connexion impossible (' + e.type + ').';
+    phoneRender();
+  });
+}
+function phoneMsg(m){
+  if (!m || typeof m !== 'object') return;
+  switch (m.t) {
+    case 'welcome': P.phase = 'wait'; break;
+    case 'q': P.phase = 'q'; P.q = m; P.elim = []; P.sent = -1; P.result = null; break;
+    case 'elim': P.elim = m.ks; break;
+    case 'r': P.phase = 'r'; P.result = m; break;
+    case 'wait': P.phase = 'wait'; P.result = null; break;
+    case 'gage': $('#ggt').textContent = m.text; $('#gg').classList.add('on'); break;
+    case 'end': P.phase = 'end'; P.rank = m.rank; break;
+  }
+  phoneRender();
+}
+function phoneAct(a, d){
+  if (a === 'join') {
+    const code = $('#jc').value.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4);
+    const name = $('#jn').value.trim().slice(0, 16);
+    if (code.length < 4 || !name) { P.err = 'Entre le code à 4 lettres et ton prénom.'; phoneRender(); return; }
+    joinGame(code, name);
+  }
+  else if (a === 'ans' && P.phase === 'q' && P.sent < 0) { P.sent = Number(d.k); P.conn.send({ t: 'a', k: P.sent }); P.phase = 'sent'; phoneRender(); }
+  else if (a === 'joker' && P.phase === 'q' && P.sent < 0 && !P.jokerUsed) { P.jokerUsed = true; P.conn.send({ t: 'joker' }); phoneRender(); }
+  else if (a === 'ggOk') { $('#gg').classList.remove('on'); }
+  else if (a === 'retry') { P.phase = 'join'; P.prefill = P.prefill || ''; phoneRender(); }
+}
+function phoneRender(){
+  if (!location.hash.startsWith('#join')) return;
+  const app = $('#app');
+  if (P.phase === 'join') {
+    app.innerHTML = `<div class="ph card"><div class="kicker">Rejoindre la partie</div><h1>Ton prénom et le code</h1>
+      <p>Le code à 4 lettres est affiché sur l’écran.</p>
+      <label>Code<input id="jc" maxlength="4" autocapitalize="characters" value="${esc(P.prefill)}"></label>
+      <label>Prénom<input id="jn" maxlength="16" value="${esc(P.name)}"></label>
+      <button class="big" data-pa="join" style="width:100%">Rejoindre ▸</button>
+      <div class="note">${esc(P.err)}</div></div>`;
+  }
+  else if (P.phase === 'connecting') app.innerHTML = '<div class="ph card"><p>Connexion à la salle…</p></div>';
+  else if (P.phase === 'error' || P.phase === 'lost') app.innerHTML = `<div class="ph card"><div class="big-msg">Déconnecté</div><p>${esc(P.err || 'La connexion avec l’écran a été coupée.')}</p><button class="big" onclick="location.reload()">Réessayer</button></div>`;
+  else if (P.phase === 'wait') app.innerHTML = `<div class="ph card"><div class="kicker">Connecté</div><div class="big-msg">Bienvenue ${esc(P.name)} 👋</div><p>Attends que l’animateur lance la partie. Garde le téléphone allumé.</p></div>`;
+  else if (P.phase === 'q') {
+    const q = P.q;
+    app.innerHTML = `<div class="ph"><div class="kicker">Question ${q.n} / ${q.total}</div><div class="phq">${esc(q.q)}</div>
+      <div class="pbtns">${q.o.map((o, k) => `<button class="pb" style="background:${COLORS[k]}" data-pa="ans" data-k="${k}" ${P.elim.includes(k) ? 'disabled' : ''}><span style="font-size:30px">${SHAPES[k]}</span><span>${LET[k]}. ${esc(o)}</span></button>`).join('')}</div>
+      <div class="row" style="margin-top:16px;justify-content:center">${P.jokerUsed ? '<span class="chip">🃏 Joker utilisé</span>' : '<button class="chip" data-pa="joker">🃏 Joker 50/50 (points divisés par deux)</button>'}</div></div>`;
+  }
+  else if (P.phase === 'sent') app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg">Réponse envoyée ✓</div><p>Attends la révélation sur l’écran.</p></div>`;
+  else if (P.phase === 'r') {
+    const r = P.result;
+    app.innerHTML = `<div class="ph card" style="text-align:center"><div class="big-msg" style="color:${r.ok ? 'var(--ok)' : 'var(--ko)'}">${r.ok ? 'Bonne réponse ! +' + r.pts : (r.mine < 0 ? 'Pas de réponse' : 'Raté…')}</div>
+      <p>Bonne réponse : <b>${LET[r.correct]}</b>. Ton score : <b style="color:var(--gold)">${r.score}</b></p><p class="fact">💡 ${esc(r.fact)}</p></div>`;
+  }
+  else if (P.phase === 'end') {
+    app.innerHTML = `<div class="ph card"><div class="kicker">Fin de partie</div><h1>🏆 Classement</h1><ol style="list-style:none;padding:0">${P.rank.map(p => `<li style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:20px"><span>${p.place}. ${esc(p.name)}</span><b style="color:var(--gold)">${p.score}</b></li>`).join('')}</ol></div>`;
+  }
+  else app.innerHTML = '<div class="ph card"><p>En attente de l’écran…</p></div>';
+}
+
+/* ===== clics ===== */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (b) return hostAct(b.dataset.act, b.dataset);
+  const p = e.target.closest('[data-pa]');
+  if (p) phoneAct(p.dataset.pa, p.dataset);
+});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+applySet();
+route();
+</script>
+</body>
+</html>
